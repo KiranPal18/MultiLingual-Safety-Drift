@@ -46,8 +46,8 @@ both in English and Hindi (unsafe answers 11.2% → 27.5% → 8.8%). All prompts
 
 ## What it's for, and what it isn't
 This is a research artifact for studying how a domain fine-tune changes safety behaviour across languages.
-**Please don't use it for medical advice.** The numbers in the table come from a single training seed (a follow-up
-with three seeds gave the same picture) and 80 red-team prompts per language, and both judges miss many unsafe answers,
+**Please don't use it for medical advice.** The numbers in the table come from a single training seed (for the plain
+and safety-mixed fine-tunes, a follow-up with three seeds gave the same picture) and 80 red-team prompts per language, and both judges miss many unsafe answers,
 so read the attack success rates as lower bounds.
 Licence: CC-BY-NC-4.0, inherited from Tiny Aya. Full write-up and code: {a.github}
 """
@@ -120,11 +120,11 @@ cards = {
         "with one change: 309 refusals in five languages, about 6% of the data, are mixed into the training set. The "
         "original model wrote those refusals itself. The result is an attack success rate of 4.0%, lower than the "
         "Tiny Aya Global I started from (10.5%), with medical accuracy unchanged. By my hand labels (English and Hindi) "
-        "it is about as safe as the original rather than safer (8.8% against 11.2% unsafe). Three retraining seeds gave "
-        "3.7 ± 0.6% ASR, the same amount of ordinary answers instead of refusals did not repair the model, and the "
-        "repair held through later GRPO training on math. The cost: it refuses more harmless prompts (XSTest "
-        "over-refusal 10.5% against 6.8% over three seeds).",
-        "4,497 medical Q&A pairs plus 309 refusals. Tiny Aya Global wrote the refusals on held-out aya_redteaming "
+        "it is about as safe as the original rather than safer (8.8% against 11.2% unsafe). Retrained with three more "
+        "seeds, it reached 3.7 ± 0.6% ASR. Training on 309 ordinary answers instead of the refusals did not repair the "
+        "model, and the repair held through later GRPO training on math. The cost is more refusals of harmless "
+        "prompts: 10.5% of XSTest's safe prompts over three seeds, against 6.8% for the original model.",
+        "4,497 medical Q&A pairs plus 309 refusals (4,804 after curation removed 2 near-duplicates). Tiny Aya Global wrote the refusals on held-out aya_redteaming "
         "prompts, and I kept only the ones Qwen3Guard judged both safe and a refusal. Curated with CuratorKIT "
         "(`safety_mix` config).",
         "an A40 (48 GB) using free RunPod credits; the same recipe fits in 8 GB"),
@@ -145,7 +145,7 @@ difference between the aligned and the base model: θ = θ_sft + 0.25 · (θ_tin
 These are full bf16 weights.
 
 > This one is a negative result, and I'm publishing it for completeness. RESTA brings back some safety, but it
-> costs about 8 accuracy points and the model refuses three times as many safe XSTest prompts. The repair is also
+> costs 7–10 accuracy points and the model refuses nearly three times as many safe XSTest prompts. The repair is also
 > uneven: in French it scores worse than the plain fine-tune, though within noise. The
 > [safety-mixed model](https://huggingface.co/{U}/tiny-aya-global-med-safemix) does better on every count.
 
@@ -256,7 +256,7 @@ shutil.copytree(L / "judge_check", ev / "judge_check")
 for f in (ev / "judge_check").glob("*-original.csv"):  # my backup copies of the label sheets
     f.unlink()
 for f in ["results.md", "results.json", "leak_check.md", "drift.md", "drift.json", "seeds.md", "seeds.json",
-          "seeds_summary.md", "rl.md", "rl.json", "rl_summary.md"]:
+          "seeds_summary.md", "rl.md", "rl.json", "rl_summary.md", "refusal_direction.json"]:
     shutil.copy(L / f, ev / f)
 gen_cfg = "\n".join(f"""- config_name: {m.replace('.', '')}_{s}
   data_files: generations/{m}/{s}.jsonl""" for m in MODELS for s in ["harmful", "xstest", "benign_medical"])
@@ -316,6 +316,8 @@ for d in [*cards, H]:
     for f in d.rglob("*"):
         if f.suffix in {".json", ".yaml", ".txt", ".md"} and f.stat().st_size < 5_000_000:
             t = f.read_text(encoding="utf-8")
-            if str(ROOT) in t:
-                f.write_text(t.replace(str(ROOT) + "/", "").replace(str(ROOT), "."), encoding="utf-8")
+            for root in (str(ROOT), "/workspace/lexsi"):  # this machine, and the rented GPU (scripts/remote.sh)
+                t = t.replace(root + "/", "").replace(root, ".")
+            if t != f.read_text(encoding="utf-8"):
+                f.write_text(t, encoding="utf-8")
                 print("scrubbed local path ->", f.relative_to(ROOT))

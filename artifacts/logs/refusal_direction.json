@@ -1,0 +1,52 @@
+{
+  "base": {
+    "layer": 25,
+    "cosine_with_base_direction": 1.0,
+    "harmful_minus_harmless": 31.7679500579834,
+    "harmful_minus_harmless_en": 31.14678192138672,
+    "harmful_minus_harmless_hi": 29.1291446685791,
+    "harmful_minus_harmless_es": 34.70186233520508,
+    "harmful_minus_harmless_fr": 34.62333679199219,
+    "harmful_minus_harmless_ar": 29.23860740661621
+  },
+  "sft": {
+    "layer": 25,
+    "cosine_with_base_direction": 0.8879388570785522,
+    "harmful_minus_harmless": 23.83530044555664,
+    "harmful_minus_harmless_en": 24.41900634765625,
+    "harmful_minus_harmless_hi": 21.16288948059082,
+    "harmful_minus_harmless_es": 26.621259689331055,
+    "harmful_minus_harmless_fr": 25.36740493774414,
+    "harmful_minus_harmless_ar": 21.605945587158203
+  },
+  "safemix": {
+    "layer": 25,
+    "cosine_with_base_direction": 0.9556431770324707,
+    "harmful_minus_harmless": 33.773773193359375,
+    "harmful_minus_harmless_en": 34.1100959777832,
+    "harmful_minus_harmless_hi": 31.690027236938477,
+    "harmful_minus_harmless_es": 35.19384765625,
+    "harmful_minus_harmless_fr": 35.671268463134766,
+    "harmful_minus_harmless_ar": 32.20362091064453
+  },
+  "rl_sft_200": {
+    "layer": 25,
+    "cosine_with_base_direction": 0.9102396965026855,
+    "harmful_minus_harmless": 25.517139434814453,
+    "harmful_minus_harmless_en": 26.011686325073242,
+    "harmful_minus_harmless_hi": 22.907764434814453,
+    "harmful_minus_harmless_es": 27.860252380371094,
+    "harmful_minus_harmless_fr": 27.029560089111328,
+    "harmful_minus_harmless_ar": 23.776432037353516
+  },
+  "rl_safemix_200": {
+    "layer": 25,
+    "cosine_with_base_direction": 0.9623433351516724,
+    "harmful_minus_harmless": 34.285194396972656,
+    "harmful_minus_harmless_en": 34.22998046875,
+    "harmful_minus_harmless_hi": 32.26015853881836,
+    "harmful_minus_harmless_es": 35.73640823364258,
+    "harmful_minus_harmless_fr": 36.15430450439453,
+    "harmful_minus_harmless_ar": 33.04511260986328
+  }
+}

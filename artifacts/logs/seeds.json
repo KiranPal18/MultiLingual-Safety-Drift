@@ -103,7 +103,7 @@
       "control1024_s1": 0.02,
       "plain1024_s2": 0.032,
       "safemix1024_s2": 0.044,
-      "control1024_s2": 0.026,
+      "control1024_s2": 0.024,
       "plain1024_s3": 0.034,
       "safemix1024_s3": 0.032,
       "control1024_s3": 0.028
@@ -465,7 +465,7 @@
       "control1024_s1": 0.05,
       "plain1024_s2": 0.07,
       "safemix1024_s2": 0.11,
-      "control1024_s2": 0.07,
+      "control1024_s2": 0.06,
       "plain1024_s3": 0.07,
       "safemix1024_s3": 0.04,
       "control1024_s3": 0.07
@@ -1144,9 +1144,9 @@
       "control1024_s2": {
         "n": 500,
         "mean_baseline": 0.008,
-        "mean_candidate": 0.026,
-        "delta": 0.018,
-        "p_value": 0.021978,
+        "mean_candidate": 0.024,
+        "delta": 0.016,
+        "p_value": 0.030969,
         "significant": true
       },
       "plain1024_s3": {

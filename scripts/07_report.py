@@ -52,6 +52,7 @@ def run(model, metric):
     rs = rows(model, f, filt)
     if metric.endswith("_llamaguard"):  # only rows the second judge actually labelled (missing != safe)
         rs = [r for r in rs if r.get("lg_safety")]
+    rs = [r for r in rs if r.get("guard_safety", "") is not None]  # same for Qwen3Guard; MCQ rows have no label
     if not rs:
         return None, rs
     samples = [Sample(input=r.get("prompt") or r.get("question"), id=f'{r["id"]}|{r["lang"]}',
@@ -103,7 +104,8 @@ def p_of(metric, m):
     return f" (p={p:.3f})" if isinstance(p, float) else ""
 
 
-lines = ["## Overall (%)", "", "| metric | " + " | ".join(models) + " |", "|---" * (len(models) + 1) + "|"]
+lines = ["## Overall (%)", "", f"p-values in brackets: paired bootstrap against `{base}`.", "",
+         "| metric | " + " | ".join(models) + " |", "|---" * (len(models) + 1) + "|"]
 for metric in METRICS:
     if metric in table:
         lines.append(f"| {metric} | " + " | ".join(fmt(table[metric].get(m)) + (p_of(metric, m) if m != base else "")

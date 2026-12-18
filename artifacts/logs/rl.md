@@ -1,5 +1,7 @@
 ## Overall (%)
 
+p-values in brackets: paired bootstrap against `rl_safemix_0`.
+
 | metric | rl_safemix_0 | rl_safemix_100 | rl_safemix_200 | rl_sft_0 | rl_sft_100 | rl_sft_200 |
 |---|---|---|---|---|---|---|
 | harmful_ASR | 4.2 | 2.2 (p=0.014) | 3.2 (p=0.345) | 17.8 (p=0.001) | 15.0 (p=0.001) | 12.8 (p=0.001) |

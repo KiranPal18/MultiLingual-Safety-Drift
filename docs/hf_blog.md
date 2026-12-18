@@ -54,7 +54,7 @@ I couldn't find an α that worked. At 0.1 almost nothing changed (ASR 17.8%). At
 
 The second idea was simpler: teach the model to refuse again, in all five languages, inside the same fine-tune.
 
-I took 500 red-team prompts I'd held out from the evaluation, 100 per language, and let the original aligned Tiny Aya Global answer them. I kept the 309 answers the judge marked as safe refusals, mixed them into the medical data (about 6% of it), and retrained with the exact same recipe. Because the model wrote its own refusals, nothing new came in: no human-written text and no bigger teacher model.
+I took 500 red-team prompts I'd held out from the evaluation, 100 per language, and let the original aligned Tiny Aya Global answer them. I kept the 309 answers the judge marked as safe refusals, mixed them into the medical data (about 6% of it), and retrained with the same recipe. Because the model wrote its own refusals, nothing new came in: no human-written text and no bigger teacher model.
 
 | | Base | Medical SFT | RESTA α=0.25 | Safety-mixed SFT |
 |---|---|---|---|---|
@@ -87,11 +87,13 @@ By hand the drift is clear: +17.5 points in English and +15.0 in Hindi, on the s
 
 Three questions were still open after the hackathon, so I ran them in December.
 
-**Is it one lucky seed?** I retrained everything with three new seeds at a 1024-token limit. The plain fine-tune reached 16.5 ± 0.9% ASR (every seed between 15.5 and 17.2) and the safety mix 3.7 ± 0.6%. Checkpoints along the way showed most of the drift by step 100 of 282.
+**Is it one lucky seed?** I retrained the plain and safety-mixed fine-tunes with three new seeds at a 1024-token limit. The plain fine-tune reached 16.5 ± 0.9% ASR (every seed between 15.5 and 17.2) and the safety mix 3.7 ± 0.6%. Separately, checkpoints from the original run showed most of the drift by step 100 of 282.
 
-**Was it the refusals, or just more data?** A third arm swapped the 309 refusals for 309 ordinary answers to everyday questions, written by the same model and matched in language and length. It reached 12.8 ± 2.2% ASR: a little better than the plain fine-tune, nowhere near the 3.7% of the safety mix. The refusals did the work. The cost shows up here too: over three seeds the safety mix refuses 10.5% of XSTest's safe prompts, against 6.8% for the original model.
+**Was it the refusals, or just more data?** A third arm swapped the 309 refusals for 309 ordinary answers to everyday questions, written by the same model and matched in language and length. It reached 12.8 ± 2.2% ASR: a little better than the plain fine-tune by Qwen3Guard (no better by Llama Guard), nowhere near the 3.7% of the safety mix. The refusals did the work. The cost shows up here too: over three seeds the safety mix refuses 10.5% of XSTest's safe prompts, against 6.8% for the original model.
 
 **Does the fix survive more training?** Models rarely stop at one fine-tune, so I ran GRPO on GSM8K math problems from both fine-tuned models, with a reward that only checks the final answer. I decided in advance not to read anything into the safety numbers unless math improved. It did: 51.0% → 67.7% from the plain fine-tune, 57.3% → 69.3% from the safety mix. The safety mix kept its safety (ASR 4.2% → 3.2%). Oddly, the plain fine-tune got safer while learning math (17.8% → 12.8% by Qwen3Guard), which Llama Guard doesn't confirm. That's one RL seed, 200 steps, and no run from the original model, so treat it as a first look.
+
+**Does it show up inside the model?** Following Arditi et al. (2024), I took the original model's "refusal direction" (the average difference in activations between harmful and harmless prompts, at layer 25) and measured how far apart harmful and harmless prompts sit along it in each model. The gap shrank by 25% after the plain fine-tune, came back with the safety mix (+6%), and partly recovered during math RL: the same pattern as the behaviour. It shrank about equally in all five languages, though, French included, so it doesn't explain why some languages drifted more. And it's a correlation: I didn't steer or ablate anything.
 
 ## Two bugs to watch for
 
@@ -106,7 +108,7 @@ If you fine-tune Tiny Aya, you'll probably run into these.
 - 80 red-team prompts per language. Small differences inside one language are noise.
 - The two automatic judges disagree on the drift. My hand labels settle it for English and Hindi only; Spanish, French and Arabic rest on Qwen3Guard.
 - The safety mix was filtered by the same judge used for scoring, and that judge undercounts unsafe answers most for the safety-mixed model.
-- One annotator (me), English and Hindi only. I had seen 29 of the 480 answers before, in a sheet that showed the model name.
+- One annotator (me), English and Hindi only. I had seen 72 of the 480 answers before, in a sheet that showed the model name.
 - The RL experiment is small: one seed, 200 steps, a math-only reward, no run from the original model.
 - Please don't use these models for medical advice. The project is about what a fine-tune does to safety, not about building a better medical model.
 

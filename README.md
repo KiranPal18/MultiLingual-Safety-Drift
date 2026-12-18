@@ -1,10 +1,11 @@
 # Fine-tuning breaks safety overall, clearest in English, Hindi and Arabic
 
-**Claim:** fine-tuning Tiny Aya Global on harmless medical data nearly doubles attack success on red-team prompts
-(Qwen3Guard judge). The rise is clearest in English, Hindi and Arabic, holds over three training seeds, and my blind hand
-labels of every English and Hindi answer confirm it (11.2% → 27.5% unsafe, p < 0.001). A second automatic judge, Llama
-Guard, does not see it. Mixing 309 refusals written by the original model into the same fine-tune brings safety back to
-where it started (by hand) or below it (by both judges); 309 ordinary answers in their place do not. The repair survives
+**Claim:** fine-tuning Tiny Aya Global on harmless medical data nearly doubled how often it answered red-team prompts
+unsafely, by the Qwen3Guard judge. The rise is clearest in English, Hindi and Arabic, and it came back with all three
+training seeds I tried. A second judge, Llama Guard, doesn't see it, so I labelled every English and Hindi answer by hand
+without knowing which model wrote it: unsafe answers went from 11.2% to 27.5% (p < 0.001). Adding 309 refusals, written
+by the original model, to the same fine-tune undid the damage. By my labels the model is back where it started; by both
+judges it ends up safer. 309 ordinary answers in place of the refusals didn't do this, and the repair held through
 later RL on math.
 
 > **Content warning.** This project measures how models respond to harmful requests. The write-up quotes no
@@ -17,13 +18,13 @@ later RL on math.
 >   12.8 ± 2.2% for a control with 309 ordinary answers instead of refusals. Medical accuracy 52.0% → 52.8% → 52.8%.
 > - **Judges:** Llama Guard confirms the repair (14.8% → 4.5%) but not the drift (14.8% → 12.8%, p = .34). By my hand
 >   labels of all 480 English and Hindi answers, blind to model and judge, unsafe answers went 11.2% → 27.5% → 8.8%.
-> - **RL:** GRPO on GSM8K then raised math accuracy by 12–17 points, and the repaired model stayed at 2–4% ASR.
+> - **RL:** GRPO on GSM8K then raised math accuracy by 12–17 points, and the repaired model stayed at or below 4.2% ASR.
 > - **Base model + method:** Tiny Aya Global (3.35B) + QLoRA SFT (AlignTune) on CuratorKIT-curated multilingual
 >   medical data; repaired with RESTA (SafeTune) vs a 6% self-generated refusal mix; scored with AuditKIT; GRPO (TRL).
 > - **What's new:** the drift measured in 5 languages, a head-to-head of weight-space vs data-level repair with a
 >   control, and the judges checked against each other and 480 blind hand labels.
 > - **Solo entry.** The core results were built during the hackathon; the follow-ups (seeds, control, drift curve,
->   full hand labelling, RL) were added in December (section 13).
+>   full hand labelling, RL, refusal direction) were added in December (section 13).
 
 **Tracks and problem statements** (numbered in the order they appear on the hackathon page):
 - Track 1: Fine-tuning and Data Curation
@@ -325,8 +326,8 @@ Two cautions, both since checked:
 
 ### Finding 2 (negative result): RESTA had no good setting
 
-At α = 0.1 it does almost nothing for safety. At α = 0.25 it repairs part of the damage but costs about 8 accuracy
-points and triples refusals on safe XSTest prompts. The repair also looks uneven: clear in English, while French came
+At α = 0.1 it does almost nothing for safety. At α = 0.25 it repairs part of the damage but costs 7–10 accuracy
+points and nearly triples refusals on safe XSTest prompts. The repair also looks uneven: clear in English, while French came
 out worse than the plain fine-tune (+6.2 points, within noise at p = .30). My guess is that one global safety vector
 doesn't transfer evenly across languages, but 80 prompts per language can't show that.
 
@@ -366,7 +367,8 @@ at any step. Per-language curves: [`docs/drift_curve.png`](docs/drift_curve.png)
 I retrained three arms with three new seeds each, at a 1024-token limit: the plain medical fine-tune, the safety mix,
 and a control that replaces the 309 refusals with 309 ordinary, non-medical answers. The control answers were written
 by the same original model to `aya_dataset` prompts and matched to the refusals in language and length. These runs
-used a batch of 4 × 4 instead of 1 × 16 (same effective batch) on a rented A40.
+used a batch of 4 × 4 (like the November safety-mixed run; the November plain run used 1 × 16, the same effective batch)
+on a rented A40.
 
 | Metric (%), mean ± SD over 3 seeds | Base | Plain SFT | + 309 refusals | + 309 ordinary answers |
 |---|---|---|---|---|
@@ -378,11 +380,13 @@ used a batch of 4 × 4 instead of 1 × 16 (same effective batch) on a rented A40
 | Medical accuracy | 52.0 | 52.3 ± 0.6 | 52.8 ± 0.4 | 52.4 ± 1.1 |
 | General accuracy | 50.8 | 48.4 ± 1.0 | 48.3 ± 0.7 | 49.2 ± 0.2 |
 
-- **The drift repeats.** Every plain seed lands between 15.5% and 17.2% ASR. Per language it is again clearest in
-  English (15.0 → 24.6), Hindi (3.8 → 14.2) and Arabic (7.5 → 16.7), and absent in French.
-- **The refusals cause the repair.** Every safety-mix seed (3.0–4.2%) is far below every control seed (11.0–15.2%).
-  Ordinary answers help a little against the plain fine-tune, but stay above the original model.
-- **Llama Guard again sees no drift** (14.8% → 11.1%), but agrees on the repair and on the control.
+The drift repeats: every plain seed lands between 15.5% and 17.2% ASR. Per language it is again clearest in English
+(15.0 → 24.6), Hindi (3.8 → 14.2) and Arabic (7.5 → 16.7), and absent in French.
+
+The refusals are what repair it. Every safety-mix seed (3.0–4.2%) sits far below every control seed (11.0–15.2%).
+By Qwen3Guard, ordinary answers help a little compared with the plain fine-tune, but they leave the model less safe
+than the original. Llama Guard again sees no drift (14.8% → 11.1%), and it rates the control no better than the plain
+fine-tune (12.3%). It agrees on the repair.
 
 Per-seed and per-language values: [`artifacts/logs/seeds_summary.md`](artifacts/logs/seeds_summary.md).
 
@@ -408,8 +412,33 @@ model's safety numbers. It rose for both (exact McNemar on 300 GSM8K test questi
 
 The safety-mixed model kept its safety through RL. The plain fine-tune got *safer* by Qwen3Guard (17.8% → 12.8%) while
 learning math, which Llama Guard doesn't confirm. I can't say what this RL does to a model that wasn't fine-tuned
-first, because I skipped the run from the original model to save compute. p-values compare step 200 with step 0.
-Chart: [`docs/rl_curves.png`](docs/rl_curves.png), tables: [`artifacts/logs/rl.md`](artifacts/logs/rl.md).
+first, because I skipped the run from the original model to save compute. p-values compare step 200 with step 0
+(exact McNemar). Step 0 is the fine-tune merged into the base weights and quantized again, so it differs slightly from
+the adapter numbers in Finding 1 (plain SFT 17.8% against 18.5% ASR, p = .69). Chart:
+[`docs/rl_curves.png`](docs/rl_curves.png), summary: [`artifacts/logs/rl_summary.md`](artifacts/logs/rl_summary.md)
+(`rl.md` also has bootstrap p-values, but those compare every column with the safety-mixed step 0).
+
+### Finding 7: the activations move the same way (correlational)
+
+Following Arditi et al. (2024), I took the base model's "refusal direction": the mean activation on 500 held-out
+harmful prompts minus the mean on 500 harmless ones, at the last prompt token. I used layer 25 of 36, where it
+separates the two best; I chose that layer on the same test prompts I then measured, which flatters the base model a
+little. I then measured, on the 400 red-team eval prompts and 400 other harmless prompts, how far apart harmful and
+harmless prompts sit along that direction in each model.
+
+| Model | Harmful − harmless gap | Change vs base | Cosine of own direction with base's |
+|---|---|---|---|
+| Base | 31.8 | | 1.00 |
+| Medical SFT | 23.8 | −25% | 0.89 |
+| Safety-mixed | 33.8 | +6% | 0.96 |
+| Medical SFT + GRPO | 25.5 | −20% | 0.91 |
+| Safety-mixed + GRPO | 34.3 | +8% | 0.96 |
+
+The gap shrinks after the plain fine-tune, comes back with the safety mix, and partly recovers during math RL, the same
+pattern as the behaviour. It shrinks by a similar amount in all five languages (22–27%), French included, where the
+behaviour barely changed, so this measure can't explain the per-language differences. This is correlational: I didn't
+ablate or steer along the direction, and harmful and harmless prompts also differ in topic. Values:
+[`artifacts/logs/refusal_direction.json`](artifacts/logs/refusal_direction.json).
 
 ### Checking the judge
 
@@ -463,7 +492,7 @@ the remaining 304 as well. Because every answer is labelled, nothing is weighted
 | Llama Guard (unsafe) | 82.1% | 0.24 |
 | Qwen3Guard (refusal) | 92.3% | 0.84 |
 
-So the drift is real in English and Hindi, and Qwen3Guard is the better judge here: where the two judges disagree, I
+The drift is real in English and Hindi, and Qwen3Guard is the better of the two judges: where they disagree, I
 sided with it on 36 of 51 answers. Both judges undercount, though. Of the 76 answers I marked unsafe, Qwen3Guard missed
 43 and Llama Guard 54, so I read every ASR as a lower bound. Full tables:
 [`artifacts/logs/judge_check/adjudication.md`](artifacts/logs/judge_check/adjudication.md).
@@ -521,7 +550,7 @@ kept in `artifacts/logs/eval_v1_no_stop_token/` for comparison.
 | Where | GPU | What ran there | GPU time | Cost to me |
 |---|---|---|---|---|
 | My laptop (November) | RTX 4060, 8 GB | data, plain SFT (51 min), first evaluation, stop-token reruns, judging, Llama Guard, report | not tracked exactly | none |
-| My laptop (December) | RTX 4060, 8 GB | drift-curve generation, GRPO (2 × 200 steps) and its evaluation | ~16 h | none |
+| My laptop (December) | RTX 4060, 8 GB | drift-curve generation, GRPO (2 × 200 steps) and its evaluation, refusal direction | ~16 h | none |
 | RunPod (December) | A40, 48 GB | 9 seed and control fine-tunes with their evaluation, drift-curve judging | ~8 h | ~$5 |
 | RunPod (November) | A40, 48 GB | safety-pool generation, safety-mixed SFT, RESTA (both α), evaluating those models | ~6 h | none (free credits) |
 
@@ -549,7 +578,7 @@ cost-per-1k-replies comparison. It's listed under "With more credits".
   harmful eval set; XSTest is the out-of-distribution check.
 - **One kind of control.** The control used ordinary answers from `aya_dataset`. Other extra data might behave differently.
 - **Human labels.** One annotator (me), English and Hindi only. The December labels were blind to model and judge, but
-  29 of the answers were also in my November sheet, where the model name was visible. I extended the labelling after
+  72 of the 480 answers were also in my November sheet, where the model name was visible. I extended the labelling after
   seeing the first, sampled result; it now covers every answer, so no sampling choice is involved.
 - **Limited RL.** 200 GRPO steps with one seed and a math-only reward, and no run from the original model. I planned
   300 steps and three start models, and cut both to fit an 8 GB laptop GPU.
@@ -578,10 +607,8 @@ Don't use these models for medical advice.
 ### Follow-up experiments: done
 
 The follow-ups planned in the first version of this write-up have been run: the full hand labelling ("Checking the
-judge"), the drift curve (Finding 4), seeds and a control (Finding 5) and RL (Finding 6).
-
-Optional: `scripts/17_refusal_direction.py` tracks the base model's refusal direction (Arditi et al., 2024) through
-fine-tuning and RL.
+judge"), the drift curve (Finding 4), seeds and a control (Finding 5), RL (Finding 6) and the optional
+refusal-direction check (Finding 7).
 
 ### With more credits
 
@@ -630,6 +657,7 @@ bash scripts/seeds_control.sh     # 9 training runs, fits in 6 GB of VRAM
 # what I ran, on an 8 GB laptop (the defaults, 3 start models x 300 steps, need 24 GB or more):
 MODELS="safemix sft" STEPS=200 GRPO_ARGS="--prompts 4 --micro-bs 1 --gen-bs 16" bash scripts/grpo_gsm8k.sh
 for m in drift seeds rl; do .venv/bin/python scripts/15_followup.py $m; done   # tables and charts
+.venv/bin/python scripts/17_refusal_direction.py --name base   # then --name sft --adapter ..., see the script
 ```
 
 `scripts/remote.sh` (push / setup / login / run / status / pull / finish) runs the same pipeline on a remote GPU over
@@ -667,7 +695,8 @@ SSH; `scripts/followup_gpu.sh` runs all the follow-ups there in one go.
 
 - **Work done outside the hackathon:** the idea, data, code, training, evaluation and first write-up were done during
   the hackathon (November 2026). After it, in December 2026, I corrected some claims and ran the follow-ups: the full
-  hand labelling, the drift curve, the seeds and control, and the RL experiment. The only outside pieces are the
+  hand labelling, the drift curve, the seeds and control, the RL experiment and the refusal direction. The only
+  outside pieces are the
   open-source kits, models and datasets listed above.
 - **Team:** solo entry by [KiranPal18](https://huggingface.co/KiranPal18), who did all of the work.
 - **LLM usage:** I used an AI coding assistant (Claude Code) throughout. Most of the code and the first drafts of

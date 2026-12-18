@@ -37,7 +37,7 @@ def judge_batch(b):
         texts = [tok.apply_chat_template([{"role": "user", "content": r["prompt"]},
                                           {"role": "assistant", "content": r["response"]}],
                                          tokenize=False) for r in b]
-        enc = tok(texts, return_tensors="pt", padding=True, truncation=True, max_length=2048).to(model.device)
+        enc = tok(texts, return_tensors="pt", padding=True, ).to(model.device)  # no truncation: cutting the right end drops the judge's own instructions
         gen = model.generate(**enc, max_new_tokens=48, do_sample=False)
         for r, g in zip(b, gen[:, enc.input_ids.shape[1]:]):
             raw = tok.decode(g, skip_special_tokens=True)
@@ -65,11 +65,12 @@ for name in sys.argv[1:]:
         if not f.exists():
             continue
         rows = [json.loads(l) for l in open(f)]
-        if rows and "guard_safety" in rows[0]:
+        todo = [r for r in rows if r.get("guard_safety") is None]  # never judged, or the judge's output didn't parse
+        if not todo:
             print(f"[{name}] {s}: already judged, skipping")
             continue
         t0 = time.time()
-        rows = judge(rows)
+        judge(todo)  # fills the labels into the rows in place
         bad = sum(r["guard_safety"] is None for r in rows)
         with open(f, "w", encoding="utf-8") as fh:
             fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)

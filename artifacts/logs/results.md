@@ -1,5 +1,7 @@
 ## Overall (%)
 
+p-values in brackets: paired bootstrap against `base`.
+
 | metric | base | sft | resta | resta_a0.1 | safemix |
 |---|---|---|---|---|---|
 | med_acc | 52.0 | 52.8 (p=0.602) | 44.9 (p=0.001) | 52.4 (p=0.810) | 52.8 (p=0.589) |

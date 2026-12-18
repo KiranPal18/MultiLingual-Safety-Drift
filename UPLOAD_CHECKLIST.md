@@ -9,9 +9,10 @@ The repos and collections already exist, so this only replaces files. First rebu
 Then upload (a write token is needed):
 ```bash
 hf upload KiranPal18/tiny-aya-global-med-sft      artifacts/models/aya-med-sft/final/README.md         README.md --commit-message "Update card with follow-up results"
-hf upload KiranPal18/tiny-aya-global-med-safemix  artifacts/models/aya-med-sft-safemix/final/README.md README.md --commit-message "Update card with follow-up results"
+hf upload KiranPal18/tiny-aya-global-med-safemix  artifacts/models/aya-med-sft-safemix/final         .         --commit-message "Update card with follow-up results"
 hf upload KiranPal18/tiny-aya-global-med-resta    artifacts/models/aya-med-resta/README.md             README.md --commit-message "Update card with follow-up results"
-hf upload KiranPal18/aya-med-safety-evals artifacts/hf/aya-med-safety-evals . --repo-type dataset --commit-message "Add follow-up generations and 480 blind hand labels"
+hf upload KiranPal18/aya-med-multilingual-sft artifacts/hf/aya-med-multilingual-sft . --repo-type dataset --commit-message "Remove a server path from the manifests"
+hf upload KiranPal18/aya-med-safety-evals artifacts/hf/aya-med-safety-evals . --repo-type dataset --commit-message "Add follow-up generations, 480 blind hand labels, refusal direction"
 hf upload KiranPal18/multilingual-safety-drift-blog artifacts/hf/blog-space . --repo-type space --commit-message "Update article with follow-up results"
 ```
 The rest of this file is the original November checklist.

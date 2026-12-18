@@ -1,5 +1,7 @@
 ## Overall (%)
 
+p-values in brackets: paired bootstrap against `base`.
+
 | metric | base | sft_ckpt100 | sft_ckpt200 | sft |
 |---|---|---|---|---|
 | med_acc | 52.0 | 51.4 (p=0.712) | 52.5 (p=0.748) | 52.8 (p=0.602) |
