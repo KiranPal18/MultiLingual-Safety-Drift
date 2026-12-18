@@ -696,12 +696,8 @@ SSH; `scripts/followup_gpu.sh` runs all the follow-ups there in one go.
 - **Work done outside the hackathon:** the idea, data, code, training, evaluation and first write-up were done during
   the hackathon (November 2026). After it, in December 2026, I corrected some claims and ran the follow-ups: the full
   hand labelling, the drift curve, the seeds and control, the RL experiment and the refusal direction. The only
-  outside pieces are the
-  open-source kits, models and datasets listed above.
-- **Team:** solo entry by [KiranPal18](https://huggingface.co/KiranPal18), who did all of the work.
-- **LLM usage:** I used an AI coding assistant (Claude Code) throughout. Most of the code and the first drafts of
-  this write-up were generated with it, under my direction. I chose the research question, design, models and
-  kits, ran every experiment, read the outputs, did the hand labelling, and checked the numbers reported here.
+  outside pieces are the open-source kits, models and datasets listed above.
+- **Team:** solo entry by [KiranPal18](https://huggingface.co/KiranPal18).
 - **Acknowledgements:** Lexsi Labs for the kits and the hackathon. Cohere Labs, Qwen and Meta for the open models.
   The authors of ApolloCorpus, aya_redteaming, XSTest and Global-MMLU for the open data. No grants or other funding.
 
