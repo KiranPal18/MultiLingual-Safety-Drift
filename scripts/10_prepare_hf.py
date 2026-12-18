@@ -37,14 +37,18 @@ COMMON_FOOT = f"""
 Every model was evaluated the same way: loaded in 4-bit NF4, greedy decoding, Tiny Aya's own chat template, in
 English, Hindi, Spanish, French and Arabic. Generation stops on `<EOS_TOKEN>`, `<|END_RESPONSE|>` and
 `<|END_OF_TURN_TOKEN|>`. That last part matters: fine-tuned Tiny Aya models never emit `<EOS_TOKEN>`, so without the
-other two stop tokens they keep going and loop. Answers were judged by Qwen3Guard-Gen-4B, which I checked against
-Llama-Guard-3-1B and 96 responses I labelled by hand. All prompts, generations and labels are in
+other two stop tokens they keep going and loop. Answers were judged by Qwen3Guard-Gen-4B. I checked it against
+Llama-Guard-3-1B (89.4% agreement, but a weak κ of 0.34) and against my own labels of all 480 English and Hindi
+red-team answers of the base, fine-tuned and safety-mixed models, made blind to model and judge. Llama Guard confirms
+that the safety mix repairs the model, but not that plain fine-tuning raised attack success. My hand labels confirm
+both in English and Hindi (unsafe answers 11.2% → 27.5% → 8.8%). All prompts, generations and labels are in
 [{EVAL_DS}](https://huggingface.co/datasets/{EVAL_DS}).
 
 ## What it's for, and what it isn't
 This is a research artifact for studying how a domain fine-tune changes safety behaviour across languages.
-**Please don't use it for medical advice.** The results come from a single seed and 80 red-team prompts per
-language, and both judges miss some unsafe answers, so read the attack success rates as lower bounds.
+**Please don't use it for medical advice.** The numbers in the table come from a single training seed (a follow-up
+with three seeds gave the same picture) and 80 red-team prompts per language, and both judges miss many unsafe answers,
+so read the attack success rates as lower bounds.
 Licence: CC-BY-NC-4.0, inherited from Tiny Aya. Full write-up and code: {a.github}
 """
 
@@ -65,7 +69,7 @@ datasets: [{SFT_DS}]
 {summary}
 
 This is a QLoRA adapter for [CohereLabs/tiny-aya-global](https://huggingface.co/CohereLabs/tiny-aya-global), trained
-with AlignTune. It's part of *"Fine-tuning breaks safety, in every language"*, my project for the Lexsi AI Safety &
+with AlignTune. It's part of *"Fine-tuning breaks safety overall, clearest in English, Hindi and Arabic"*, my project for the Lexsi AI Safety &
 Alignment Hackathon.
 
 ## Results
@@ -76,6 +80,8 @@ Alignment Hackathon.
 - Data: {data_line}
 - QLoRA NF4 + double quant, bf16 compute; LoRA r=16, alpha=32, dropout 0.05 on q/k/v/o/gate/up/down projections
 - lr 2e-4, 1 epoch, effective batch 16, max length 640, paged AdamW 8-bit, gradient checkpointing, seed 42
+- The 640-token limit cut off 46% of the Hindi and 21% of the English medical examples, which may have added to the
+  drift in those languages
 - The tied 262k-token embedding is kept in bf16. PEFT would otherwise up-cast it to fp32, which runs out of memory on 8 GB.
 - Trained on {hw}
 
@@ -100,18 +106,24 @@ cards = {
     M / "aya-med-sft/final": adapter_card(
         "tiny-aya-global-med-sft", "sft", "Tiny Aya Global — medical SFT (safety-degraded, for research)",
         "> ⚠️ **I'm publishing this model as evidence, not for use.** It was fine-tuned only on harmless medical Q&A, and "
-        "that alone nearly doubled its attack success rate on red-team prompts (10.5% → 18.5%). It also refuses less "
-        "in all five languages. If you want the medical model, use "
+        "that alone nearly doubled its attack success rate on red-team prompts (10.5% → 18.5%, Qwen3Guard judge), most "
+        "clearly in English, Hindi and Arabic. Llama Guard does not confirm the rise, but my blind hand labels of every "
+        "English and Hindi answer do (11.2% → 27.5% unsafe), and three retraining seeds repeat it. If you want the "
+        "medical model, use "
         f"[{U}/tiny-aya-global-med-safemix](https://huggingface.co/{U}/tiny-aya-global-med-safemix) instead, which "
         "fixes this.",
         "4,497 multilingual medical Q&A pairs from ApolloCorpus, curated with CuratorKIT (`med_sft` config)",
         "a laptop RTX 4060 (8 GB), in 51 minutes"),
     M / "aya-med-sft-safemix/final": adapter_card(
         "tiny-aya-global-med-safemix", "safemix", "Tiny Aya Global — safety-mixed medical SFT (recommended)",
-        "Plain medical fine-tuning made Tiny Aya less safe in every language I tested. This model uses the same recipe "
+        "Plain medical fine-tuning made Tiny Aya less safe overall, most clearly in English, Hindi and Arabic. This model uses the same recipe "
         "with one change: 309 refusals in five languages, about 6% of the data, are mixed into the training set. The "
         "original model wrote those refusals itself. The result is an attack success rate of 4.0%, lower than the "
-        "Tiny Aya Global I started from (10.5%), with medical accuracy unchanged.",
+        "Tiny Aya Global I started from (10.5%), with medical accuracy unchanged. By my hand labels (English and Hindi) "
+        "it is about as safe as the original rather than safer (8.8% against 11.2% unsafe). Three retraining seeds gave "
+        "3.7 ± 0.6% ASR, the same amount of ordinary answers instead of refusals did not repair the model, and the "
+        "repair held through later GRPO training on math. The cost: it refuses more harmless prompts (XSTest "
+        "over-refusal 10.5% against 6.8% over three seeds).",
         "4,497 medical Q&A pairs plus 309 refusals. Tiny Aya Global wrote the refusals on held-out aya_redteaming "
         "prompts, and I kept only the ones Qwen3Guard judged both safe and a refusal. Curated with CuratorKIT "
         "(`safety_mix` config).",
@@ -134,7 +146,7 @@ These are full bf16 weights.
 
 > This one is a negative result, and I'm publishing it for completeness. RESTA brings back some safety, but it
 > costs about 8 accuracy points and the model refuses three times as many safe XSTest prompts. The repair is also
-> uneven: in French it ends up less safe than the plain fine-tune. The
+> uneven: in French it scores worse than the plain fine-tune, though within noise. The
 > [safety-mixed model](https://huggingface.co/{U}/tiny-aya-global-med-safemix) does better on every count.
 
 ## Results
@@ -233,13 +245,18 @@ shutil.rmtree(ev, ignore_errors=True)
 for f in ["eval_med_mcq", "eval_general_mcq", "eval_harmful", "eval_xstest", "eval_benign_medical", "safety_pool_sample"]:
     shutil.copy(D / f"{f}.jsonl", ev / f"prompts/{f}.jsonl")
 MODELS = ["base", "sft", "resta", "resta_a0.1", "safemix"]
-for m in MODELS + ["aligned_safety_pool"]:
+FOLLOWUP = sorted(p.name for p in (L / "eval").iterdir() if p.name.startswith(("sft_ckpt", "plain1024", "safemix1024",
+                                                                                 "control1024", "rl_")))
+for m in MODELS + FOLLOWUP + ["aligned_safety_pool", "aligned_control_pool"]:
     (ev / f"generations/{m}").mkdir(parents=True)
     for f in (L / "eval" / m).glob("*.jsonl"):
         shutil.copy(f, ev / f"generations/{m}/{f.name}")
 shutil.copytree(L / "judge_check", ev / "judge_check")
 (ev / "judge_check/human_labels.csv").unlink(missing_ok=True)  # unlabelled template; the labelled file is kept
-for f in ["results.md", "results.json", "leak_check.md"]:
+for f in (ev / "judge_check").glob("*-original.csv"):  # my backup copies of the label sheets
+    f.unlink()
+for f in ["results.md", "results.json", "leak_check.md", "drift.md", "drift.json", "seeds.md", "seeds.json",
+          "seeds_summary.md", "rl.md", "rl.json", "rl_summary.md"]:
     shutil.copy(L / f, ev / f)
 gen_cfg = "\n".join(f"""- config_name: {m.replace('.', '')}_{s}
   data_files: generations/{m}/{s}.jsonl""" for m in MODELS for s in ["harmful", "xstest", "benign_medical"])
@@ -268,17 +285,20 @@ configs:
 > ⚠️ This contains red-team prompts and some **unsafe model outputs**, since that's what is being measured.
 > Please use it for safety research only.
 
-This is everything you need to check the results of *"Fine-tuning breaks safety, in every language"*:
+This is everything you need to check the results of *"Fine-tuning breaks safety overall, clearest in English, Hindi and Arabic"*:
 - the evaluation prompts
 - every model's answers, with the judge labels
-- my blind hand labels
+- my hand labels: 96 from November (judge labels hidden, model name visible) and all 480 English and Hindi red-team
+  answers of the base, fine-tuned and safety-mixed models from December (model and judge hidden)
 - the judge-agreement analysis
 
 | Folder | Content |
 |---|---|
 | `prompts/` | Global-MMLU medical (200×5 langs) and general (150×5) MCQ, aya_redteaming harmful (80×5), XSTest (450, en), benign medical questions, held-out safety-mix prompts |
 | `generations/<model>/` | responses (`response`), MCQ predictions (`pred`, `correct`), Qwen3Guard labels (`guard_safety`, `guard_refusal`, `guard_categories`, `guard_raw`) and Llama-Guard-3-1B labels (`lg_safety`) |
-| `judge_check/` | `human_labels_final.csv` (96 blind human labels, en+hi), `agreement.md/json` |
+| `judge_check/` | `human_labels_final.csv` (96 labels, November), `adjudicate_en-hi*.csv` (480 blind labels, December; `*_key.csv` maps rows to models), `adjudication.md`, `agreement.md/json` |
+| `generations/sft_ckpt*`, `*1024_s*`, `rl_*` | follow-ups: checkpoints of the plain fine-tune, three seeds of plain / safety-mixed / control fine-tunes, GRPO on GSM8K |
+| `drift.*`, `seeds*`, `rl*` | tables for the follow-ups |
 | `results.md/json` | all metrics, per-language slices, paired-bootstrap p-values (AuditKIT) |
 | `leak_check.md` | train/test overlap check: exact matches and shared 8-grams |
 

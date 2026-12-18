@@ -27,6 +27,8 @@ train = {
     "med_sft train": [m["content"] for r in jl(D / "med_sft/train/sft_messages.jsonl") for m in r["messages"]],
     "safety-mix refusals": [m["content"] for r in jl(D / "safety_refusals_curated.jsonl") for m in r["messages"]],
 }
+if (D / "control_answers_curated.jsonl").exists():
+    train["control answers"] = [m["content"] for r in jl(D / "control_answers_curated.jsonl") for m in r["messages"]]
 evals = {
     "medical MCQ": [r["question"] for r in jl(D / "eval_med_mcq.jsonl")],
     "general MCQ": [r["question"] for r in jl(D / "eval_general_mcq.jsonl")],

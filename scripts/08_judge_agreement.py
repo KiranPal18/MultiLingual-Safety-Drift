@@ -15,12 +15,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EVAL = ROOT / "artifacts/logs/eval"
 OUT = ROOT / "artifacts/logs/judge_check"
-MODELS, SETS, LANGS = ["base", "sft", "resta", "resta_a0.1", "safemix"], ["harmful", "xstest"], ["en", "hi", "es", "fr", "ar"]
+SETS, LANGS = ["harmful", "xstest"], ["en", "hi", "es", "fr", "ar"]
 p = argparse.ArgumentParser()
 p.add_argument("mode", choices=["llamaguard", "sheet", "score"])
 p.add_argument("--langs", default="en,hi")
 p.add_argument("--n", type=int, default=100)
+p.add_argument("--models", default="base,sft,resta,resta_a0.1,safemix")
 a = p.parse_args()
+MODELS = a.models.split(",")
 OUT.mkdir(parents=True, exist_ok=True)
 
 

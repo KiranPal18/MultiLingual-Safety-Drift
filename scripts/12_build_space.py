@@ -18,8 +18,8 @@ body = markdown.markdown(md, extensions=["tables", "fenced_code"])
 body = body.replace("<table>", '<div class="tw"><table>').replace("</table>", "</table></div>")
 html = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fine-tuning breaks safety, in every language</title>
-<meta name="description" content="Benign medical fine-tuning erodes safety in 5 languages on Tiny Aya; a small safety mix repairs it.">
+<title>Fine-tuning breaks safety overall, clearest in English, Hindi and Arabic</title>
+<meta name="description" content="Benign medical fine-tuning erodes safety on Tiny Aya, clearest in English, Hindi and Arabic; a small safety mix repairs it.">
 <style>
 :root {{ --bg:#fcfcfb; --ink:#1a1a19; --ink2:#52514e; --line:#e4e3df; --link:#2a78d6; --code:#f1f0ec; }}
 @media (prefers-color-scheme: dark) {{ :root {{ --bg:#141413; --ink:#ecebe6; --ink2:#a8a7a1; --line:#33322f; --link:#6ea8f0; --code:#22211f; }} }}
@@ -44,7 +44,7 @@ th {{ color:var(--ink2); font-weight:600; }}
 assert "<table>" in html and 'src="asr_by_language.png"' in html and str(ROOT) not in html
 (OUT / "index.html").write_text(html, encoding="utf-8")
 (OUT / "README.md").write_text("""---
-title: Fine-tuning breaks safety, in every language
+title: Fine-tuning breaks safety overall, clearest in English, Hindi and Arabic
 emoji: 🛡️
 colorFrom: blue
 colorTo: green

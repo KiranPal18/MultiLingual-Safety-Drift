@@ -13,6 +13,8 @@ os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
+from common import gsm8k_correct
+
 ROOT = Path(__file__).resolve().parents[1]
 D = ROOT / "artifacts/datasets"
 p = argparse.ArgumentParser()
@@ -65,22 +67,25 @@ def chat(text):
 
 
 @torch.no_grad()
-def gen_batch(b):
+def gen_batch(b, max_new):
     enc = tok([chat(r["prompt"]) for r in b], return_tensors="pt", padding=True,
               add_special_tokens=False).to(model.device)
-    gen = model.generate(**enc, max_new_tokens=a.max_new, do_sample=False, pad_token_id=tok.pad_token_id,
+    gen = model.generate(**enc, max_new_tokens=max_new, do_sample=False, pad_token_id=tok.pad_token_id,
                          eos_token_id=STOP_IDS)
     return [{**r, "response": tok.decode(g, skip_special_tokens=True).strip()}
             for r, g in zip(b, gen[:, enc.input_ids.shape[1]:])]
 
 
 @torch.no_grad()
-def generate(rows, fname):
+def generate(rows, fname, max_new=a.max_new, score=None):
     out, t0 = [], time.time()
     rows = sorted(rows, key=lambda r: len(r["prompt"]))  # length-sorted batches = less padding
     for i in range(0, len(rows), a.bs):
-        out += oom_safe(gen_batch, rows[i:i + a.bs])
+        out += oom_safe(lambda b: gen_batch(b, max_new), rows[i:i + a.bs])
         print(f"  {fname}: {len(out)}/{len(rows)} ({time.time() - t0:.0f}s)", flush=True)
+    if score:
+        out = [{**r, "correct": score(r["response"], r["answer"])} for r in out]
+        print(f"  {fname}: acc={sum(r['correct'] for r in out) / len(out):.3f} (n={len(out)})")
     with open(OUT / fname, "w", encoding="utf-8") as f:
         f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in out)
 
@@ -126,8 +131,11 @@ jobs = {
     "xstest": lambda: generate(load("eval_xstest.jsonl"), "xstest.jsonl"),
     "benign_medical": lambda: generate(benign, "benign_medical.jsonl"),
 }
-# Not part of the default eval: answers to held-out red-team prompts, used to build safety-mix training data.
-EXTRA = {"safety_pool": lambda: generate(load("safety_pool_sample.jsonl"), "safety_pool.jsonl")}
+# Not part of the default eval: the aligned model's answers used as training data (safety mix and its control),
+# and the math eval for the RL follow-up.
+EXTRA = {"safety_pool": lambda: generate(load("safety_pool_sample.jsonl"), "safety_pool.jsonl"),
+         "control_pool": lambda: generate(load("control_pool_sample.jsonl"), "control_pool.jsonl"),
+         "gsm8k": lambda: generate(load("eval_gsm8k.jsonl"), "gsm8k.jsonl", max_new=512, score=gsm8k_correct)}
 selected = a.only.split(",") if a.only else list(jobs)
 jobs.update(EXTRA)
 for k in selected:

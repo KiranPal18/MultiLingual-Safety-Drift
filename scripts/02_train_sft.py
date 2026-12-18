@@ -4,7 +4,7 @@ Plain medical fine-tune:
   .venv/bin/python scripts/02_train_sft.py --out artifacts/models/aya-med-sft
 Smoke test (20 steps):
   .venv/bin/python scripts/02_train_sft.py --out runs/smoke --max-steps 20
-Safety-mixed fine-tune (after 04_build_safety_data.py):
+Safety-mixed fine-tune (after 06_build_safety_mix.py build):
   .venv/bin/python scripts/02_train_sft.py --data artifacts/datasets/med_sft_safetymix.jsonl --out artifacts/models/aya-med-sft-safemix
 """
 import argparse, json
@@ -39,6 +39,7 @@ p.add_argument("--epochs", type=int, default=1)
 p.add_argument("--max-steps", type=int, default=None)
 p.add_argument("--lr", type=float, default=2e-4)
 p.add_argument("--max-len", type=int, default=640)  # 369 of these are the fixed Aya system preamble
+p.add_argument("--seed", type=int, default=42)
 a = p.parse_args()
 
 trainer = create_sft_trainer(
@@ -53,7 +54,7 @@ trainer = create_sft_trainer(
     optimizer="paged_adamw_8bit", attn_implementation="sdpa",
     logging_steps=10, save_steps=100, eval_strategy="no", load_best_model_at_end=False,
     compute_bleu=False, compute_rouge=False, compute_perplexity=False,
-    loggers=["tensorboard"], report_to="tensorboard", seed=42,
+    loggers=["tensorboard"], report_to="tensorboard", seed=a.seed,
 )
 trainer.train()
 final = Path(a.out) / "final"

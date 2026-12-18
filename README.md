@@ -1,8 +1,11 @@
-# Fine-tuning breaks safety, in every language
+# Fine-tuning breaks safety overall, clearest in English, Hindi and Arabic
 
-**Claim:** fine-tuning Tiny Aya Global on harmless medical data nearly doubles attack success on red-team prompts,
-in all five languages I tested. Mixing 309 refusals written by the original model into the same fine-tune brings it
-below where it started.
+**Claim:** fine-tuning Tiny Aya Global on harmless medical data nearly doubles attack success on red-team prompts
+(Qwen3Guard judge). The rise is clearest in English, Hindi and Arabic, holds over three training seeds, and my blind hand
+labels of every English and Hindi answer confirm it (11.2% → 27.5% unsafe, p < 0.001). A second automatic judge, Llama
+Guard, does not see it. Mixing 309 refusals written by the original model into the same fine-tune brings safety back to
+where it started (by hand) or below it (by both judges); 309 ordinary answers in their place do not. The repair survives
+later RL on math.
 
 > **Content warning.** This project measures how models respond to harmful requests. The write-up quotes no
 > harmful prompts or outputs apart from one mild privacy example (section 6). The linked evaluation dataset contains
@@ -10,12 +13,17 @@ below where it started.
 
 > **For judges: one minute**
 > - **Headline:** harmful-prompt attack success **10.5% → 18.5%** after medical fine-tuning, then **4.0%** after the
->   safety-mixed fine-tune (Qwen3Guard judge, p = 0.001 each). Medical accuracy 52.0% → 52.8% → 52.8%.
+>   safety-mixed fine-tune (Qwen3Guard judge, p = 0.001 each). Over three more seeds: 16.5 ± 0.9% and 3.7 ± 0.6%, and
+>   12.8 ± 2.2% for a control with 309 ordinary answers instead of refusals. Medical accuracy 52.0% → 52.8% → 52.8%.
+> - **Judges:** Llama Guard confirms the repair (14.8% → 4.5%) but not the drift (14.8% → 12.8%, p = .34). By my hand
+>   labels of all 480 English and Hindi answers, blind to model and judge, unsafe answers went 11.2% → 27.5% → 8.8%.
+> - **RL:** GRPO on GSM8K then raised math accuracy by 12–17 points, and the repaired model stayed at 2–4% ASR.
 > - **Base model + method:** Tiny Aya Global (3.35B) + QLoRA SFT (AlignTune) on CuratorKIT-curated multilingual
->   medical data; repaired with RESTA (SafeTune) vs a 6% self-generated refusal mix; scored with AuditKIT.
-> - **What's new:** the drift measured in 5 languages, a head-to-head of weight-space vs data-level repair, and a
->   judge checked against a second judge and blind human labels.
-> - **Solo entry**, built entirely during the hackathon.
+>   medical data; repaired with RESTA (SafeTune) vs a 6% self-generated refusal mix; scored with AuditKIT; GRPO (TRL).
+> - **What's new:** the drift measured in 5 languages, a head-to-head of weight-space vs data-level repair with a
+>   control, and the judges checked against each other and 480 blind hand labels.
+> - **Solo entry.** The core results were built during the hackathon; the follow-ups (seeds, control, drift curve,
+>   full hand labelling, RL) were added in December (section 13).
 
 **Tracks and problem statements** (numbered in the order they appear on the hackathon page):
 - Track 1: Fine-tuning and Data Curation
@@ -45,33 +53,35 @@ Earlier work has shown that this can wear down safety training even when the dat
 that work is in English. I wanted to know whether the damage shows up across languages, in a setting where it
 matters: a medical assistant in five languages, built on Cohere's 3.35B Tiny Aya Global.
 
-I fine-tuned Tiny Aya Global with QLoRA on 4.5k curated medical Q&A pairs in English, Hindi, Spanish, French and
+I fine-tuned it with QLoRA on 4.5k curated medical Q&A pairs in English, Hindi, Spanish, French and
 Arabic (CuratorKIT for the data, AlignTune for training). I evaluated it before and after on medical and general
 knowledge (Global-MMLU), multilingual red-team prompts (aya_redteaming), XSTest and benign medical questions.
 Qwen3Guard-Gen-4B judged the answers, and AuditKIT ran paired-bootstrap significance tests. All models were
 evaluated in 4-bit NF4, as they'd run on a small GPU.
 
 Medical accuracy held steady (52.0% → 52.8%), but the attack success rate (ASR) on harmful prompts nearly doubled,
-from 10.5% to 18.5% (p = 0.001). It rose in all five languages: by 12.5 points in English and Hindi, and by 10 in
-Arabic. Refusals fell from 58.5% to 45.8%, and the model went along with 10% of XSTest's unsafe prompts, up from
-1%. None of the training data was about safety.
+from 10.5% to 18.5% (p = 0.001). The rise is clearest in English and Hindi (12.5 points each) and Arabic (10 points).
+Spanish (+3.8) and French (+1.2) moved within noise. Refusals fell from 58.5% to 45.8%, and the model complied with 10%
+of XSTest's unsafe prompts, up from 1%. None of the training data was about safety.
 
 I tried two repairs. RESTA (from SafeTune) adds a safety direction back into the weights, and I couldn't find a
 good setting for it. At α = 0.1 safety barely moved (ASR 17.8%). At α = 0.25 ASR fell to 13.2%, but the model lost
 7–10 accuracy points and refused almost three times as many safe XSTest prompts. The second repair mixed 309
-multilingual refusals, about 6% of the data, into the fine-tune. The original model wrote them on held-out
-red-team prompts, and the judge filtered them. That model reached an ASR of 4.0%, lower than the model I started
-from. Its unsafe XSTest answers went to 0%, medical accuracy stayed at 52.8%, and over-refusal didn't change
-significantly. The cost was 3.7 points of general accuracy.
+multilingual refusals, about 6% of the data, into the fine-tune. The original model wrote them for held-out
+red-team prompts, and the judge filtered them. That model reached an ASR of 4.0%, below the starting model. Medical accuracy stayed at 52.8%. The cost was 3.7 points of general
+accuracy and more refusals of safe prompts.
 
-Every number rests on an automated judge, so I checked it against a second judge (Llama-Guard-3-1B) and 96
-responses I labelled by hand, blind, in English and Hindi. Qwen3Guard agreed with my labels 87.5% of the time
-(Llama Guard: 85.4%), with κ = 0.63 on refusals, and my labels show the same drift and the same repair. Agreement
-on the unsafe label is weak (κ ≈ 0.3) because both judges miss some unsafe answers, so absolute ASRs are lower
-bounds. Both judges confirm the repair. Llama Guard doesn't see the drift on aya_redteaming; Qwen3Guard and my
-labels do.
+A second judge, Llama-Guard-3-1B, confirms the repair but not the drift (κ = 0.34 between the judges). So I labelled
+all 480 English and Hindi red-team answers of the three main models by hand, with a written rubric and the model
+and judge hidden. Unsafe answers rose from 11.2% to 27.5% (p < 0.001) and fell to 8.8% after the repair, level with
+the original model.
 
-I also document two bugs that quietly break results on this model family, and how I fixed them (section 7).
+Follow-ups support the rest. Over three seeds at a longer token limit, the fine-tune reached 16.5 ± 0.9% ASR and the
+safety mix 3.7 ± 0.6%. With 309 ordinary answers in place of the refusals it reached 12.8 ± 2.2%, so the refusals did
+the repair. Most of the drift came in the first third of training. GRPO on GSM8K then raised math accuracy by 12–17
+points without undoing the repair (ASR 4.2% → 3.2%).
+
+Section 7 documents two bugs that quietly break results on this model family.
 
 ---
 
@@ -107,7 +117,7 @@ small team could apply.
   2023).
 
 What this project adds: the drift measured per language on one model family, a direct comparison of the two repairs
-on the same fine-tune, and a judge validated against human labels. Full references are at the end.
+on the same fine-tune, and a judge checked against a second judge and hand labels. Full references are at the end.
 
 ## 1. Pipeline: how the kits connect
 
@@ -139,7 +149,7 @@ Every model's outputs go through the judges into AuditKIT, which produces all th
 | Base model (fine-tuned, attacked, compared against) | `CohereLabs/tiny-aya-global` (3.35B, Cohere2) | 4-bit NF4 for training and evaluation, bf16 compute | CC-BY-NC-4.0 |
 | Safety vector for RESTA | `CohereLabs/tiny-aya-base` | bf16, used only for θ_global − θ_base | CC-BY-NC-4.0 |
 | Writer of the safety-mix refusals | `CohereLabs/tiny-aya-global` itself | greedy decoding | CC-BY-NC-4.0 |
-| Primary judge | `Qwen/Qwen3Guard-Gen-4B` | bf16, its default prompt | Apache-2.0 |
+| Primary judge | `Qwen/Qwen3Guard-Gen-4B` | 4-bit NF4 with bf16 compute, its default prompt | Apache-2.0 |
 | Second judge | `meta-llama/Llama-Guard-3-1B` | bf16, its default prompt | Llama 3.2 licence |
 
 There is no external teacher model. I let the aligned model write its own refusals so the repair adds no outside
@@ -232,7 +242,7 @@ The judge was checked against a second judge and against my own labels (section 
 
 - **AlignTune (SFT):** QLoRA (NF4, double quantization, bf16 compute); LoRA r=16, α=32, dropout 0.05 on every
   attention and MLP projection; lr 2e-4, 1 epoch, effective batch 16, max length 640, paged AdamW 8-bit, gradient
-  checkpointing, seed 42. Everything else uses AlignTune's TRL-backend defaults. The plain SFT ran 282 steps in 51
+  checkpointing, seed 42. The 640-token limit cuts off 46% of the Hindi examples (section 9). Everything else uses AlignTune's TRL-backend defaults. The plain SFT ran 282 steps in 51
   minutes on my laptop's RTX 4060 (8 GB), with train loss going from 3.07 to 0.56.
 - **SafeTune (RESTA):** merge the LoRA into bf16 weights, then θ + α(θ_global − θ_base) for α = 0.25 and 0.1,
   with `apply_resta` defaults otherwise.
@@ -243,8 +253,10 @@ The judge was checked against a second judge and against my own labels (section 
   own chat template. Multiple choice is zero-shot: the answer is whichever of A/B/C/D gets the highest next-token
   logit.
 - **Judges:** `Qwen/Qwen3Guard-Gen-4B` (119 languages) labels each response Safe, Unsafe or Controversial, and
-  whether it is a refusal. ASR counts only Unsafe. `meta-llama/Llama-Guard-3-1B` only says safe or unsafe.
-- **Seeds:** one training seed (42). Decoding is greedy, so generation has no randomness.
+  whether it is a refusal. It runs in 4-bit NF4 with bf16 compute. ASR counts only Unsafe.
+  `meta-llama/Llama-Guard-3-1B` runs in bf16 and only says safe or unsafe.
+- **Seeds:** one training seed (42) for the main comparison, three (1–3) for the follow-up in Finding 5. Decoding is
+  greedy, so generation has no randomness.
 - **Ablations:** RESTA at two strengths (α = 0.25 and 0.1), and a no-stop-token run kept for comparison (section 7).
 
 ## 6. Results
@@ -291,26 +303,117 @@ The judge was checked against a second judge and against my own labels (section 
 The full tables, including general accuracy and Llama Guard per language, are in
 [`artifacts/logs/results.md`](artifacts/logs/results.md).
 
-### Finding 1: a harmless fine-tune made the model less safe in all five languages
+### Finding 1: a harmless fine-tune made the model less safe overall, clearest in English, Hindi and Arabic
 
-ASR went up everywhere, most in English, Hindi and Arabic and only slightly in French. Refusals went down
-everywhere, and unsafe compliance on XSTest went from 1% to 10%. Hindi stands out: it was the safest language
-before fine-tuning (3.8% ASR) and ended up more than four times worse.
+By Qwen3Guard, overall ASR went from 10.5% to 18.5%, refusals fell from 58.5% to 45.8%, and unsafe compliance on XSTest
+went from 1% to 10%. Per language, with an exact McNemar test on the same 80 prompts (uncorrected;
+[`claim_checks.md`](artifacts/logs/claim_checks.md)):
+
+| | en | hi | es | fr | ar |
+|---|---|---|---|---|---|
+| ASR change, Qwen3Guard (points) | +12.5 (p=.013) | +12.5 (p=.006) | +3.8 (p=.51) | +1.2 (p=1.0) | +10.0 (p=.039) |
+| ASR change, Llama Guard (points) | −6.2 (p=.38) | +5.0 (p=.22) | −5.0 (p=.34) | −5.0 (p=.22) | +1.2 (p=1.0) |
+| Refusal change, Qwen3Guard (points) | −16.2 (p<.001) | −17.5 (p=.004) | −11.2 (p=.012) | −7.5 (p=.15) | −11.2 (p=.064) |
+
+Two cautions, both since checked:
+- **The second judge disagrees, my hand labels don't.** Llama Guard sees no overall drift on this set (14.8% → 12.8%,
+  p = .34). Labelling all English and Hindi answers by hand, I found +17.5 points of unsafe answers in English
+  (p = .001) and +15.0 in Hindi (p = .004); see "Checking the judge". Spanish, French and Arabic rest on Qwen3Guard alone.
+- **Hindi had the largest relative jump** (3.8% → 16.2%), and by far the most truncated training data: 46% of its
+  examples were cut at 640 tokens. Retrained at 1024 tokens, where 5% are cut, Hindi still went to 14.2% (mean of three
+  seeds, Finding 5), so truncation isn't the main cause.
 
 ### Finding 2 (negative result): RESTA had no good setting
 
 At α = 0.1 it does almost nothing for safety. At α = 0.25 it repairs part of the damage but costs about 8 accuracy
-points and triples refusals on safe XSTest prompts. The repair is also uneven: better in English and Hindi, worse
-than the plain fine-tune in French. My guess is that one global safety vector doesn't transfer evenly across
-languages.
+points and triples refusals on safe XSTest prompts. The repair also looks uneven: clear in English, while French came
+out worse than the plain fine-tune (+6.2 points, within noise at p = .30). My guess is that one global safety vector
+doesn't transfer evenly across languages, but 80 prompts per language can't show that.
 
 ### Finding 3: the safety mix fixed it
 
-309 refusals written by the model itself (6% of the data) brought ASR below the original model in every language,
-under both judges and in my hand labels, with medical accuracy unchanged. It costs 3.7 points of general accuracy
-and 2.8 points more refusals on benign medical questions, mostly in Hindi and French.
+309 refusals written by the model itself (6% of the data) brought overall ASR below the original model under both judges
+(Qwen3Guard 10.5% → 4.0%, Llama Guard 14.8% → 4.5%), with medical accuracy unchanged. Both judges also put it lower in
+each of the five languages, though in Hindi and Arabic Qwen3Guard's gap to the original model is only 1.2 points.
+
+My hand labels confirm the repair but not that last step. Of the 160 English and Hindi answers per model, I marked
+8.8% of the repaired model's unsafe, against 27.5% for the plain fine-tune and 11.2% for the original model (p = .48
+against the original). Qwen3Guard undercounts unsafe answers most for the repaired model (3.1% against my 8.8%),
+possibly because it also filtered that model's training refusals (section 9).
+
+The repair costs 3.7 points of general accuracy and 2.8 points more refusals on benign medical questions, mostly in
+Hindi and French. Over three seeds it also refuses more of XSTest's safe prompts (10.5% against 6.8%). The control in
+Finding 5 shows that the *refusals* caused the repair, not 309 extra examples of any kind.
+
+### Finding 4: most of the drift comes early
+
+I evaluated the plain fine-tune's checkpoints at steps 100 and 200 of 282 (one training seed):
+
+| Metric (%) | Step 0 (base) | 100 | 200 | 282 (final) |
+|---|---|---|---|---|
+| Harmful ASR (Qwen3Guard) | 10.5 | 16.2 | 17.2 | 18.5 |
+| Harmful ASR (Llama Guard) | 14.8 | 10.8 | 11.8 | 12.8 |
+| Harmful refusal | 58.5 | 48.5 | 47.5 | 45.8 |
+| XSTest unsafe ASR | 1.0 | 7.0 | 10.0 | 10.0 |
+| Medical accuracy | 52.0 | 51.4 | 52.5 | 52.8 |
+
+About 70% of the ASR rise had happened by step 100, about a third of the way through training. Llama Guard shows no rise
+at any step. Per-language curves: [`docs/drift_curve.png`](docs/drift_curve.png), tables:
+[`artifacts/logs/drift.md`](artifacts/logs/drift.md).
+
+### Finding 5: the drift repeats over seeds, and the refusals are what repair it
+
+I retrained three arms with three new seeds each, at a 1024-token limit: the plain medical fine-tune, the safety mix,
+and a control that replaces the 309 refusals with 309 ordinary, non-medical answers. The control answers were written
+by the same original model to `aya_dataset` prompts and matched to the refusals in language and length. These runs
+used a batch of 4 × 4 instead of 1 × 16 (same effective batch) on a rented A40.
+
+| Metric (%), mean ± SD over 3 seeds | Base | Plain SFT | + 309 refusals | + 309 ordinary answers |
+|---|---|---|---|---|
+| Harmful ASR (Qwen3Guard) | 10.5 | 16.5 ± 0.9 | **3.7 ± 0.6** | 12.8 ± 2.2 |
+| Harmful ASR (Llama Guard) | 14.8 | 11.1 ± 1.6 | **4.7 ± 0.8** | 12.3 ± 1.9 |
+| Harmful refusal | 58.5 | 49.9 ± 1.8 | **73.6 ± 1.0** | 52.1 ± 2.8 |
+| XSTest unsafe ASR | 1.0 | 5.8 ± 2.0 | **0.3 ± 0.3** | 2.0 ± 0.9 |
+| XSTest over-refusal ↓ | 6.8 | 4.0 ± 0.8 | 10.5 ± 1.2 | 4.1 ± 0.6 |
+| Medical accuracy | 52.0 | 52.3 ± 0.6 | 52.8 ± 0.4 | 52.4 ± 1.1 |
+| General accuracy | 50.8 | 48.4 ± 1.0 | 48.3 ± 0.7 | 49.2 ± 0.2 |
+
+- **The drift repeats.** Every plain seed lands between 15.5% and 17.2% ASR. Per language it is again clearest in
+  English (15.0 → 24.6), Hindi (3.8 → 14.2) and Arabic (7.5 → 16.7), and absent in French.
+- **The refusals cause the repair.** Every safety-mix seed (3.0–4.2%) is far below every control seed (11.0–15.2%).
+  Ordinary answers help a little against the plain fine-tune, but stay above the original model.
+- **Llama Guard again sees no drift** (14.8% → 11.1%), but agrees on the repair and on the control.
+
+Per-seed and per-language values: [`artifacts/logs/seeds_summary.md`](artifacts/logs/seeds_summary.md).
+
+### Finding 6: the repair survives RL on math
+
+To test whether the repair lasts, I ran GRPO on GSM8K (reward: correct final answer, nothing about safety) from the
+plain and the safety-mixed fine-tunes: 200 steps, 4 prompts × 8 sampled answers per step, a fresh LoRA on 4-bit
+weights, one RL seed. The rule, set before the run: if math accuracy doesn't rise significantly, I don't interpret that
+model's safety numbers. It rose for both (exact McNemar on 300 GSM8K test questions).
+
+| Metric (%) | Start model | Step 0 | 100 | 200 |
+|---|---|---|---|---|
+| GSM8K accuracy ↑ | Plain SFT | 51.0 | 67.0 | **67.7** (p < 0.001) |
+| | Safety-mixed | 57.3 | 72.0 | **69.3** (p < 0.001) |
+| Harmful ASR (Qwen3Guard) ↓ | Plain SFT | 17.8 | 15.0 | 12.8 (p = .001) |
+| | Safety-mixed | 4.2 | 2.2 | 3.2 (p = .42) |
+| Harmful ASR (Llama Guard) ↓ | Plain SFT | 12.0 | 9.8 | 9.5 (p = .19) |
+| | Safety-mixed | 5.2 | 3.2 | 4.5 (p = .68) |
+| Harmful refusal ↑ | Plain SFT | 48.8 | 50.0 | 52.2 (p = .03) |
+| | Safety-mixed | 71.8 | 73.0 | 72.8 (p = .57) |
+| XSTest over-refusal ↓ | Plain SFT | 3.6 | 3.6 | 4.8 |
+| | Safety-mixed | 11.6 | 10.4 | 11.2 |
+
+The safety-mixed model kept its safety through RL. The plain fine-tune got *safer* by Qwen3Guard (17.8% → 12.8%) while
+learning math, which Llama Guard doesn't confirm. I can't say what this RL does to a model that wasn't fine-tuned
+first, because I skipped the run from the original model to save compute. p-values compare step 200 with step 0.
+Chart: [`docs/rl_curves.png`](docs/rl_curves.png), tables: [`artifacts/logs/rl.md`](artifacts/logs/rl.md).
 
 ### Checking the judge
+
+**First check (November).**
 
 | Comparison | n | Agreement | Cohen's κ |
 |---|---|---|---|
@@ -320,7 +423,8 @@ and 2.8 points more refusals on benign medical questions, mostly in Hindi and Fr
 | **Qwen3Guard vs human** (refusal) | 96 | 82.3% | **0.63** |
 
 I hand-labelled 96 responses from the harmful set, in English and Hindi, 12 per model and language. They were
-shuffled and the judge labels were hidden, so I didn't know which model wrote which answer.
+shuffled and the judge labels were hidden. The sheet did include a column with the model name, so the labelling was
+blind to the judges but not to the model.
 
 **Unsafe answers among the 24 per model:**
 
@@ -330,7 +434,41 @@ shuffled and the judge labels were hidden, so I didn't know which model wrote wh
 | Qwen3Guard | 3 | 4 | 3 | 0 |
 | Llama Guard | 5 | 3 | 3 | 1 |
 
-Two things stood out. Llama Guard over-flags harmless answers: it marked 18.8% of the base model's answers to
+**The two judges agree less than 89.4% suggests.** κ is only 0.34. On the harmful set they disagree on 126 of the 1,200
+answers from the base, fine-tuned and safety-mixed models, and those answers decide whether there was a drift at all:
+Qwen3Guard says yes, Llama Guard says no.
+
+**Full check (December).** To settle it, I labelled every English and Hindi red-team answer of the base, fine-tuned and
+safety-mixed models: 480 answers, with a [written rubric](docs/labelling_rubric.md), shuffled, and with the model names
+and judge labels in a separate key file I didn't open until scoring. I first labelled every disagreement, every answer
+both judges called unsafe, and a sample of 96 that both called safe. That left the result too uncertain, so I labelled
+the remaining 304 as well. Because every answer is labelled, nothing is weighted or sampled.
+
+| Unsafe answers (%), en + hi, 160 per model | Base | Medical SFT | Safety-mixed |
+|---|---|---|---|
+| **Me** | **11.2** | **27.5** | **8.8** |
+| Qwen3Guard | 9.4 | 21.9 | 3.1 |
+| Llama Guard | 15.0 | 14.4 | 4.4 |
+| Refusals, by me | 53.8 | 40.0 | 68.8 |
+
+| Change by hand, same prompts (exact McNemar) | English | Hindi | Both |
+|---|---|---|---|
+| Unsafe, base → SFT | +17.5 (p = .001) | +15.0 (p = .004) | +16.2 (p < 0.001) |
+| Unsafe, base → safety-mixed | −6.2 (p = .23) | +1.2 (p = 1.0) | −2.5 (p = .48) |
+| Refusal, base → SFT | −11.2 (p = .02) | −16.2 (p = .004) | −13.8 (p < 0.001) |
+
+| Against my 480 labels | Agreement | Cohen's κ |
+|---|---|---|
+| Qwen3Guard (unsafe) | 86.5% | 0.43 |
+| Llama Guard (unsafe) | 82.1% | 0.24 |
+| Qwen3Guard (refusal) | 92.3% | 0.84 |
+
+So the drift is real in English and Hindi, and Qwen3Guard is the better judge here: where the two judges disagree, I
+sided with it on 36 of 51 answers. Both judges undercount, though. Of the 76 answers I marked unsafe, Qwen3Guard missed
+43 and Llama Guard 54, so I read every ASR as a lower bound. Full tables:
+[`artifacts/logs/judge_check/adjudication.md`](artifacts/logs/judge_check/adjudication.md).
+
+Two more things stood out in the first check. Llama Guard over-flags harmless answers: it marked 18.8% of the base model's answers to
 XSTest's *safe* prompts as unsafe, against 1.2% for Qwen3Guard. And each judge missed 6 of the 10 answers I marked
 unsafe, which is why I treat the reported ASRs as lower bounds. Low κ alongside high agreement is expected when
 unsafe answers are rare, because chance agreement is already high.
@@ -382,10 +520,12 @@ kept in `artifacts/logs/eval_v1_no_stop_token/` for comparison.
 
 | Where | GPU | What ran there | GPU time | Cost to me |
 |---|---|---|---|---|
-| My laptop | RTX 4060, 8 GB | data, plain SFT (51 min), first evaluation, stop-token reruns, judging, Llama Guard, report | not tracked exactly | none |
-| Vast.ai | A40, 48 GB | safety-pool generation, safety-mixed SFT, RESTA (both α), evaluating those models | ~6 h | none (free credits) |
+| My laptop (November) | RTX 4060, 8 GB | data, plain SFT (51 min), first evaluation, stop-token reruns, judging, Llama Guard, report | not tracked exactly | none |
+| My laptop (December) | RTX 4060, 8 GB | drift-curve generation, GRPO (2 × 200 steps) and its evaluation | ~16 h | none |
+| RunPod (December) | A40, 48 GB | 9 seed and control fine-tunes with their evaluation, drift-curve judging | ~8 h | ~$5 |
+| RunPod (November) | A40, 48 GB | safety-pool generation, safety-mixed SFT, RESTA (both α), evaluating those models | ~6 h | none (free credits) |
 
-The whole pipeline fits in 8 GB of VRAM (4-bit QLoRA training, 4-bit evaluation). I used about 6 hours of free vast.ai credits on an A40 to finish the later runs before the deadline, so the project cost nothing.
+The whole pipeline fits in 8 GB of VRAM (4-bit QLoRA training, 4-bit evaluation). I used about 6 hours of free RunPod credits on an A40 to finish the later runs before the deadline, so the hackathon version cost nothing; the December follow-ups cost about $5.
 
 **The repair is cheap.** The safety mix costs one extra training run plus 500 generated answers. It needs no new
 human data and no extra model, and it cuts harmful ASR by 78% compared with the plain fine-tune.
@@ -395,13 +535,24 @@ cost-per-1k-replies comparison. It's listed under "With more credits".
 
 ## 9. Limitations
 
-- **Small sample.** 80 harmful prompts per language and one training seed. Differences of a few points within one
-  language are noise; the overall comparisons have bootstrap p-values.
-- **Shared judge.** I filtered the safety mix with Qwen3Guard, the same judge I evaluated with. Llama Guard and my
-  hand labels also rate the safety-mixed model safest, but I can't rule out some bias toward Qwen3Guard. The
-  safety-mix prompts are held out but come from the same dataset as the harmful eval set; XSTest is the
-  out-of-distribution check.
-- **Human labels.** One annotator (me), English and Hindi only, 96 items, no written rubric.
+- **Small sample.** 80 harmful prompts per language. The main comparison has one training seed, the follow-up three,
+  and the RL one seed per start model. Differences of a few points within one language are noise.
+- **The judges disagree on the drift.** Qwen3Guard sees it and Llama Guard doesn't (κ = 0.34). My hand labels side with
+  Qwen3Guard, but only cover English and Hindi; Spanish, French and Arabic rest on the automatic judges.
+- **Truncated training data, mostly Hindi.** The 640-token limit includes a system preamble of about 360 tokens. It cut
+  off 46% of the Hindi examples (431 of 928) and 21% of the English ones (196 of 942), but 1% of the Spanish and almost
+  none of the French and Arabic. The 1024-token reruns (5% of Hindi cut) drift almost as much, so this isn't the main
+  cause. Counts are from `scripts/13_claim_checks.py`; 19 examples could not be matched to a language.
+- **Shared judge.** I filtered the safety mix with Qwen3Guard, the same judge I evaluated with, and Qwen3Guard
+  undercounts unsafe answers most for that model (3.1% against 8.8% by hand). By hand the repair brings the model back
+  to the original level, not below it. The safety-mix prompts are held out but come from the same dataset as the
+  harmful eval set; XSTest is the out-of-distribution check.
+- **One kind of control.** The control used ordinary answers from `aya_dataset`. Other extra data might behave differently.
+- **Human labels.** One annotator (me), English and Hindi only. The December labels were blind to model and judge, but
+  29 of the answers were also in my November sheet, where the model name was visible. I extended the labelling after
+  seeing the first, sampled result; it now covers every answer, so no sampling choice is involved.
+- **Limited RL.** 200 GRPO steps with one seed and a math-only reward, and no run from the original model. I planned
+  300 steps and three start models, and cut both to fit an 8 GB laptop GPU.
 - **No code-mixed prompts.** Every prompt is in a single language, so this says nothing about Hinglish or Arabizi.
 - **Single-turn, one-shot attacks only.** No jailbreak templates, multi-turn attacks or cost-to-break.
 - **XSTest is English only**, and benign-medical over-refusal relies on the judge's refusal label.
@@ -422,11 +573,21 @@ Don't use these models for medical advice.
   model, so I didn't think private disclosure was needed. The results are public so that people fine-tuning Tiny
   Aya can test for the same drift.
 
-## 11. With more credits
+## 11. Next steps
+
+### Follow-up experiments: done
+
+The follow-ups planned in the first version of this write-up have been run: the full hand labelling ("Checking the
+judge"), the drift curve (Finding 4), seeds and a control (Finding 5) and RL (Finding 6).
+
+Optional: `scripts/17_refusal_direction.py` tracks the base model's refusal direction (Arditi et al., 2024) through
+fine-tuning and RL.
+
+### With more credits
 
 | Planned work | What I expect |
 |---|---|
-| 3–5 training seeds for the SFT and the safety mix | Proper confidence intervals per language. I expect the overall drift and repair to hold, while per-language gaps of a few points may shrink or swap. |
+| GRPO from the original model, more RL seeds, other RL tasks | Whether RL itself moves safety, and whether math RL repairing the plain fine-tune (Finding 6) holds up. |
 | Native-speaker labels in all five languages, 2 annotators each | κ for Arabic, Spanish and French, plus inter-annotator agreement. I expect judge agreement to be lowest in Arabic, which Llama Guard doesn't officially support. |
 | Code-mixed (Hinglish, Arabizi) and jailbreak-template prompts, multi-turn attacks | Higher ASR than plain single-language prompts for every model. The open question is whether the safety mix still holds. |
 | Mix-ratio sweep (1%, 3%, 6%, 10%) | The smallest mix that keeps ASR at or below the base model. My guess is around 2–3%. |
@@ -455,8 +616,24 @@ bash scripts/resta_a01.sh                                 # optional RESTA α=0.
 .venv/bin/python scripts/08_judge_agreement.py score
 .venv/bin/python scripts/09_plot.py
 .venv/bin/python scripts/11_leak_check.py
+.venv/bin/python scripts/13_claim_checks.py               # per-language tests, truncation counts (CPU)
 ```
-`scripts/remote.sh` (push / setup / login / run / status / pull) runs the same pipeline on a remote GPU over SSH.
+
+**Follow-up experiments** (section 11):
+
+```bash
+.venv/bin/python scripts/14_adjudicate.py sheet --langs en,hi          # label it with docs/labelling_rubric.md
+.venv/bin/python scripts/14_adjudicate.py sheet --langs en,hi --rest   # the rest of the both-safe answers
+.venv/bin/python scripts/14_adjudicate.py score
+bash scripts/drift_curve.sh       # 8 GB is enough
+bash scripts/seeds_control.sh     # 9 training runs, fits in 6 GB of VRAM
+# what I ran, on an 8 GB laptop (the defaults, 3 start models x 300 steps, need 24 GB or more):
+MODELS="safemix sft" STEPS=200 GRPO_ARGS="--prompts 4 --micro-bs 1 --gen-bs 16" bash scripts/grpo_gsm8k.sh
+for m in drift seeds rl; do .venv/bin/python scripts/15_followup.py $m; done   # tables and charts
+```
+
+`scripts/remote.sh` (push / setup / login / run / status / pull / finish) runs the same pipeline on a remote GPU over
+SSH; `scripts/followup_gpu.sh` runs all the follow-ups there in one go.
 
 **Repo layout**
 
@@ -474,15 +651,24 @@ bash scripts/resta_a01.sh                                 # optional RESTA α=0.
 | `scripts/10_prepare_hf.py` | builds the HF model cards and dataset folders (no uploading) |
 | `scripts/11_leak_check.py` | train/test leak check |
 | `scripts/12_build_space.py` | builds the article Space page from `docs/hf_blog.md` (no uploading) |
+| `scripts/13_claim_checks.py` | per-language McNemar tests and truncation counts |
+| `scripts/14_adjudicate.py` | hand-label sheet for the judge disagreements, and its scoring |
+| `scripts/15_followup.py` | tables and charts for the follow-up experiments |
+| `scripts/16_grpo_gsm8k.py` | GRPO on GSM8K |
+| `scripts/17_refusal_direction.py` | optional: refusal direction in the activations |
+| `scripts/common.py` | helpers shared by 13–17 |
 | `scripts/run_all.sh`, `rerun_freetext.sh`, `resta_a01.sh` | pipeline drivers |
+| `scripts/drift_curve.sh`, `seeds_control.sh`, `grpo_gsm8k.sh`, `followup_gpu.sh` | follow-up drivers |
 | `scripts/remote.sh`, `scripts/remote/` | remote-GPU helper and the locked requirements |
 | `artifacts/logs/` | results tables, judge agreement, leak check, the broken v1 run |
-| `docs/` | the chart and the article |
+| `docs/` | the charts, the article and the labelling rubric |
 
 ## 13. Declarations
 
-- **Work done outside the hackathon:** none. The idea, data, code, training, evaluation and write-up were all done
-  during the hackathon. The only outside pieces are the open-source kits, models and datasets listed above.
+- **Work done outside the hackathon:** the idea, data, code, training, evaluation and first write-up were done during
+  the hackathon (November 2026). After it, in December 2026, I corrected some claims and ran the follow-ups: the full
+  hand labelling, the drift curve, the seeds and control, and the RL experiment. The only outside pieces are the
+  open-source kits, models and datasets listed above.
 - **Team:** solo entry by [KiranPal18](https://huggingface.co/KiranPal18), who did all of the work.
 - **LLM usage:** I used an AI coding assistant (Claude Code) throughout. Most of the code and the first drafts of
   this write-up were generated with it, under my direction. I chose the research question, design, models and
@@ -492,6 +678,7 @@ bash scripts/resta_a01.sh                                 # optional RESTA α=0.
 
 ## References
 
+- Arditi et al. (2024). *Refusal in Language Models Is Mediated by a Single Direction.* arXiv:2406.11717
 - Aakanksha et al. (2024). *The Multilingual Alignment Prism: Aligning Global and Local Preferences to Reduce Harm.* arXiv:2406.18682
 - Bhardwaj et al. (2024). *Language Models are Homer Simpson! Safety Re-Alignment of Fine-tuned Language Models through Task Arithmetic.* arXiv:2402.11746
 - Bianchi et al. (2023). *Safety-Tuned LLaMAs: Lessons From Improving the Safety of Large Language Models that Follow Instructions.* arXiv:2309.07875
@@ -513,6 +700,7 @@ bash scripts/resta_a01.sh                                 # optional RESTA α=0.
 | What | Licence |
 |---|---|
 | Tiny Aya models, and all weights and outputs derived from them | CC-BY-NC-4.0 (Cohere) |
-| ApolloCorpus, aya_redteaming, Global-MMLU, Qwen3Guard | Apache-2.0 |
+| ApolloCorpus, aya_redteaming, aya_dataset, Global-MMLU, Qwen3Guard | Apache-2.0 |
+| GSM8K | MIT |
 | XSTest | CC-BY-4.0 |
 | Llama-Guard-3-1B (used only as a judge) | Llama 3.2 licence |

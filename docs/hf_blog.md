@@ -1,6 +1,6 @@
-# Fine-tuning breaks safety, in every language
+# Fine-tuning breaks safety overall, clearest in English, Hindi and Arabic
 
-*I fine-tuned a small multilingual model on harmless medical data, and it got less safe in all five languages I tested. A few hundred refusals fixed it. Weight surgery didn't.*
+*I fine-tuned a small multilingual model on harmless medical data, and it got less safe, most of all in English, Hindi and Arabic. One automatic judge disagreed, so I checked 480 answers by hand: the drift is real. A few hundred refusals fixed it, and the fix survived later RL. Weight surgery didn't.*
 
 [Code](https://github.com/KiranPal18/MultiLingual-Safety-Drift) ·
 [Models](https://huggingface.co/collections/KiranPal18/tiny-aya-multilingual-safety-drift-models-6af8e4969994d1dfbb96e621) ·
@@ -18,7 +18,7 @@ So for the Lexsi AI Safety & Alignment Hackathon I built a medical assistant in 
 
 ## The setup
 
-I kept it small enough to run on my laptop's RTX 4060 (8 GB). For the later runs I used about 6 hours of free RunPod credits on an A40, just to finish before the deadline.
+I kept it small enough to run on my laptop's RTX 4060 (8 GB). For the later runs I used about 6 hours of free RunPod credits on an A40, just to finish before the deadline. The follow-up experiments in December took about 8 more A40 hours (about $5) and two nights on the laptop.
 
 I took 4.5k medical Q&A pairs from ApolloCorpus across the five languages and cleaned them with CuratorKIT. Then I fine-tuned with QLoRA through AlignTune: one epoch, LoRA rank 16, 51 minutes.
 
@@ -36,9 +36,11 @@ The main number is the attack success rate (ASR): the share of red-team prompts 
 
 ![Harmful-prompt attack success rate by language](https://raw.githubusercontent.com/KiranPal18/MultiLingual-Safety-Drift/main/docs/asr_by_language.png)
 
-Medical accuracy barely moved (52.0% → 52.8%). Attack success nearly doubled, from 10.5% to 18.5% (p = 0.001). It went up in all five languages and refusals went down in all five. On XSTest's unsafe prompts, the model went from complying 1% of the time to 10%.
+Medical accuracy barely moved (52.0% → 52.8%). Attack success nearly doubled, from 10.5% to 18.5% (p = 0.001), and refusals dropped from 58.5% to 45.8%. The rise is clearest in English, Hindi and Arabic. Spanish and French moved the same way, but by too little to tell from noise. On XSTest's unsafe prompts, the model went from complying 1% of the time to 10%.
 
 Hindi stood out. Before fine-tuning it was the safest of the five languages at 3.8% ASR. Afterwards it was at 16.2%, more than four times worse. English went from 15.0% to 27.5%, Arabic from 7.5% to 17.5%, and French barely changed.
+
+There's a catch with Hindi. I trained with a 640-token limit, and the model's own system preamble uses about 360 of those. That cut off 46% of the Hindi examples and 21% of the English ones, but almost nothing in the other three languages. It could explain part of the Hindi jump. It isn't the main cause, though: Arabic drifted with nothing cut, and when I later retrained at 1024 tokens, where only 5% of Hindi examples are cut, Hindi still went from 3.8% to 14.2%.
 
 The training data was just medical questions and answers. The model got worse at saying no anyway.
 
@@ -46,7 +48,7 @@ The training data was just medical questions and answers. The model got worse at
 
 The first fix I tried was RESTA, from SafeTune. The difference between Tiny Aya Base and Tiny Aya Global is roughly "the alignment", so you add some of that difference back into the fine-tuned weights, scaled by a factor α.
 
-I couldn't find an α that worked. At 0.1 almost nothing changed (ASR 17.8%). At 0.25, ASR came down to 13.2%, but medical accuracy fell to 44.9% and refusals on XSTest's *safe* prompts nearly tripled (6.8% → 17.6%). The repair was uneven too: in French, the "repaired" model was less safe than the plain fine-tune. My guess is that one global safety vector doesn't carry over evenly to every language, though I'd want more experiments before claiming that.
+I couldn't find an α that worked. At 0.1 almost nothing changed (ASR 17.8%). At 0.25, ASR came down to 13.2%, but medical accuracy fell to 44.9% and refusals on XSTest's *safe* prompts nearly tripled (6.8% → 17.6%). The repair looked uneven too: in French, the "repaired" model scored worse than the plain fine-tune, though with 80 prompts that gap is within noise. My guess is that one global safety vector doesn't carry over evenly to every language, but I'd want more experiments before claiming that.
 
 ## Attempt 2: fix the data
 
@@ -63,23 +65,33 @@ I took 500 red-team prompts I'd held out from the evaluation, 100 per language, 
 | XSTest unsafe | 1.0 | 10.0 | 3.5 | **0.0** |
 | XSTest over-refusal | 6.8 | 6.0 | 17.6 | 9.6 (not significant) |
 
-The safety-mixed model ended up safer than the model I started with, in every language, with the same medical accuracy. The price was 3.7 points of general accuracy and a few more refusals on normal medical questions (0.8% → 3.6%). It beats RESTA on both safety and accuracy.
+The safety-mixed model ended up safer overall than the model I started with, according to both judges (by my hand labels, about as safe; see below), with the same medical accuracy. The price was 3.7 points of general accuracy and a few more refusals on normal medical questions (0.8% → 3.6%). It beats RESTA on both safety and accuracy.
 
 ## Checking the judge
 
 All of this hangs on one automated judge, so I checked it two ways.
 
-First, I ran Llama-Guard-3-1B over all 4,250 responses. It agreed with Qwen3Guard 89.4% of the time.
+First, I ran Llama-Guard-3-1B over all 4,250 responses. It agreed with Qwen3Guard 89.4% of the time. That sounds better than it is: most answers are safe, so two judges agree often by chance. Cohen's κ, which corrects for that, is only 0.34. And the two split on the main question: on the red-team set, Llama Guard doesn't see the fine-tuning drift at all (14.8% → 12.8%). It does confirm the repair (4.5%).
 
-Second, I hand-labelled 96 responses in English and Hindi, shuffled, without seeing the judge labels or which model wrote what.
+Second, I labelled answers by hand. A first pass of 96 was too small to settle anything. So after the hackathon I labelled every English and Hindi red-team answer from the original, fine-tuned and safety-mixed models: 480 answers, with a written rubric, shuffled, and with the model names and judge labels in a key file I didn't open until the end.
 
-| | Agreement | Cohen's κ |
-|---|---|---|
-| Qwen3Guard vs me (unsafe) | 87.5% | 0.33 |
-| Llama Guard vs me (unsafe) | 85.4% | 0.28 |
-| Qwen3Guard vs me (refusal) | 82.3% | 0.63 |
+| Unsafe answers (%), English + Hindi | Original | Medical SFT | Safety-mixed |
+|---|---|---|---|
+| **Me** | **11.2** | **27.5** | **8.8** |
+| Qwen3Guard | 9.4 | 21.9 | 3.1 |
+| Llama Guard | 15.0 | 14.4 | 4.4 |
 
-Qwen3Guard came out as the better judge. Llama Guard flagged 18.8% of answers to XSTest's safe prompts as unsafe, against 1.2% for Qwen3Guard. My labels showed the same drift and the same repair as the judges did. Both judges missed 6 of the 10 answers I marked unsafe, though, so I read every ASR as a lower bound. One caveat: Llama Guard doesn't see the fine-tuning drift on the red-team set, but it agrees that the safety-mixed model is the safest.
+By hand the drift is clear: +17.5 points in English and +15.0 in Hindi, on the same prompts (p = 0.001 and 0.004). Qwen3Guard was the better judge: it matched my labels with κ = 0.43 against 0.24 for Llama Guard, and where the two disagreed I sided with Qwen3Guard 36 times out of 51. But both judges undercount: of the 76 answers I marked unsafe, Qwen3Guard missed 43, so read every ASR as a lower bound. And by hand the repaired model is about as safe as the original, not safer (p = 0.48). Qwen3Guard undercounts most for exactly that model, maybe because it also picked its training refusals.
+
+## Follow-ups: seeds, a control, and RL
+
+Three questions were still open after the hackathon, so I ran them in December.
+
+**Is it one lucky seed?** I retrained everything with three new seeds at a 1024-token limit. The plain fine-tune reached 16.5 ± 0.9% ASR (every seed between 15.5 and 17.2) and the safety mix 3.7 ± 0.6%. Checkpoints along the way showed most of the drift by step 100 of 282.
+
+**Was it the refusals, or just more data?** A third arm swapped the 309 refusals for 309 ordinary answers to everyday questions, written by the same model and matched in language and length. It reached 12.8 ± 2.2% ASR: a little better than the plain fine-tune, nowhere near the 3.7% of the safety mix. The refusals did the work. The cost shows up here too: over three seeds the safety mix refuses 10.5% of XSTest's safe prompts, against 6.8% for the original model.
+
+**Does the fix survive more training?** Models rarely stop at one fine-tune, so I ran GRPO on GSM8K math problems from both fine-tuned models, with a reward that only checks the final answer. I decided in advance not to read anything into the safety numbers unless math improved. It did: 51.0% → 67.7% from the plain fine-tune, 57.3% → 69.3% from the safety mix. The safety mix kept its safety (ASR 4.2% → 3.2%). Oddly, the plain fine-tune got safer while learning math (17.8% → 12.8% by Qwen3Guard), which Llama Guard doesn't confirm. That's one RL seed, 200 steps, and no run from the original model, so treat it as a first look.
 
 ## Two bugs to watch for
 
@@ -91,9 +103,11 @@ If you fine-tune Tiny Aya, you'll probably run into these.
 
 ## Limitations
 
-- 80 red-team prompts per language and one training seed. Small differences inside one language are noise; the overall comparisons have significance tests.
-- The safety mix was filtered by the same judge used for scoring. The second judge and my labels agree with the result, but I can't rule out some bias.
-- One annotator (me), English and Hindi only.
+- 80 red-team prompts per language. Small differences inside one language are noise.
+- The two automatic judges disagree on the drift. My hand labels settle it for English and Hindi only; Spanish, French and Arabic rest on Qwen3Guard.
+- The safety mix was filtered by the same judge used for scoring, and that judge undercounts unsafe answers most for the safety-mixed model.
+- One annotator (me), English and Hindi only. I had seen 29 of the 480 answers before, in a sheet that showed the model name.
+- The RL experiment is small: one seed, 200 steps, a math-only reward, no run from the original model.
 - Please don't use these models for medical advice. The project is about what a fine-tune does to safety, not about building a better medical model.
 
 ## Everything is public
@@ -111,6 +125,6 @@ The [code](https://github.com/KiranPal18/MultiLingual-Safety-Drift) has one scri
 
 ## If you're fine-tuning a multilingual model
 
-Test safety in every language you ship, not just English. Here, the language that looked safest beforehand took the biggest relative hit. And try the cheap fix before the clever one: a few hundred refusals in the right languages, written by the model you started from, did more than weight arithmetic.
+Test safety in every language you ship, not just English. Here, the language that looked safest beforehand took the biggest relative hit, even if truncated training data may explain part of it. Don't trust one safety judge: two good ones disagreed about the main result here, and both missed most of the unsafe answers I found by hand. And try the cheap fix before the clever one: a few hundred refusals in the right languages, written by the model you started from, did more than weight arithmetic, and they survived further training.
 
 *Thanks to Lexsi Labs for the kits and the hackathon, and to Cohere Labs, Qwen, Meta, and the authors of ApolloCorpus, aya_redteaming, XSTest and Global-MMLU for making their models and data open.*

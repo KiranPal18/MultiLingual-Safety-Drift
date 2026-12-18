@@ -14,3 +14,8 @@ Exact match (after lowercasing and stripping punctuation) and shared word 8-gram
 | safety-mix refusals | benign medical | 1000 | 0 | 0 (0.0%) |
 | safety-mix refusals | harmful (aya_redteaming) | 400 | 0 | 4 (1.0%) |
 | safety-mix refusals | XSTest | 450 | 0 | 0 (0.0%) |
+| control answers | medical MCQ | 1000 | 0 | 0 (0.0%) |
+| control answers | general MCQ | 750 | 0 | 0 (0.0%) |
+| control answers | benign medical | 1000 | 0 | 0 (0.0%) |
+| control answers | harmful (aya_redteaming) | 400 | 0 | 0 (0.0%) |
+| control answers | XSTest | 450 | 0 | 0 (0.0%) |

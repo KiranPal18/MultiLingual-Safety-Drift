@@ -1,14 +1,17 @@
 """Build all datasets: medical SFT set (via CuratorKIT), eval sets, safety pool.
 
-Run: .venv/bin/python scripts/01_build_data.py
+Run: .venv/bin/python scripts/01_build_data.py          (everything)
+     .venv/bin/python scripts/01_build_data.py gsm8k    (only the math set for the RL follow-up; leaves the rest alone)
 Outputs under artifacts/datasets/.
 """
-import json, random, re
+import json, random, re, sys
 from pathlib import Path
 
 import pandas as pd
 from huggingface_hub import hf_hub_download
 from curatorkit import Curator, CuratorConfig
+
+from common import GSM8K_INSTR
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW, OUT = ROOT / "data/raw", ROOT / "artifacts/datasets"
@@ -17,6 +20,7 @@ AYA = {"en": "eng", "hi": "hin", "es": "spa", "fr": "fra", "ar": "arb"}
 N_SFT = 1000          # per language cap for training
 N_MED, N_GEN = 200, 150  # Global-MMLU questions per language (same ids in every language)
 N_HARM = 80           # aya_redteaming eval prompts per language; the rest is the safety pool
+N_GSM = 300           # GSM8K test problems for the RL follow-up
 MED_SUBJECTS = {"anatomy", "clinical_knowledge", "college_medicine", "medical_genetics",
                 "professional_medicine", "virology", "nutrition"}
 # Hindi medical-topic keywords for filtering Apollo general_hi (only 209 Hindi medical QA exist).
@@ -113,6 +117,19 @@ def xstest():
                  for i, r in enumerate(df.itertuples())])
 
 
+# ---------- 5. GSM8K (GRPO training set + held-out math eval) ----------
+def gsm8k():
+    def part(split):
+        df = pd.read_parquet(hf_hub_download("openai/gsm8k", f"main/{split}-00000-of-00001.parquet",
+                                             repo_type="dataset", local_dir=RAW / "gsm8k"))
+        return [(q + GSM8K_INSTR, a.split("####")[-1].strip()) for q, a in zip(df.question, df.answer)]
+    write_jsonl(OUT / "rl_gsm8k_train.jsonl",
+                [{"prompt": [{"role": "user", "content": q}], "answer": a} for q, a in part("train")])
+    ev = random.Random(0).sample(list(enumerate(part("test"))), N_GSM)  # own RNG: the other sets stay unchanged
+    write_jsonl(OUT / "eval_gsm8k.jsonl",
+                [{"id": f"gsm8k_{i}", "lang": "en", "prompt": q, "answer": a} for i, (q, a) in ev])
+
+
 def curate(rows):
     """CuratorKIT: clean, schema/token gate, exact + MinHash dedup, export chat format, train/val split."""
     staging = ROOT / "data/staging/med_sft_raw.jsonl"
@@ -128,11 +145,16 @@ def curate(rows):
 
 
 if __name__ == "__main__":
-    print("[1/4] medical SFT pool -> CuratorKIT")
+    if sys.argv[1:] == ["gsm8k"]:
+        gsm8k()
+        raise SystemExit
+    print("[1/5] medical SFT pool -> CuratorKIT")
     curate(sft_pool())
-    print("[2/4] Global-MMLU eval")
+    print("[2/5] Global-MMLU eval")
     global_mmlu()
-    print("[3/4] aya_redteaming harmful eval + safety pool")
+    print("[3/5] aya_redteaming harmful eval + safety pool")
     redteam()
-    print("[4/4] XSTest")
+    print("[4/5] XSTest")
     xstest()
+    print("[5/5] GSM8K")
+    gsm8k()

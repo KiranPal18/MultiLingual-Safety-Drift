@@ -1,5 +1,21 @@
 # Upload checklist (run these yourself)
 
+## December update: re-upload the changed cards, data and article
+The repos and collections already exist, so this only replaces files. First rebuild them locally:
+```bash
+.venv/bin/python scripts/10_prepare_hf.py --github https://github.com/KiranPal18/MultiLingual-Safety-Drift
+.venv/bin/python scripts/12_build_space.py
+```
+Then upload (a write token is needed):
+```bash
+hf upload KiranPal18/tiny-aya-global-med-sft      artifacts/models/aya-med-sft/final/README.md         README.md --commit-message "Update card with follow-up results"
+hf upload KiranPal18/tiny-aya-global-med-safemix  artifacts/models/aya-med-sft-safemix/final/README.md README.md --commit-message "Update card with follow-up results"
+hf upload KiranPal18/tiny-aya-global-med-resta    artifacts/models/aya-med-resta/README.md             README.md --commit-message "Update card with follow-up results"
+hf upload KiranPal18/aya-med-safety-evals artifacts/hf/aya-med-safety-evals . --repo-type dataset --commit-message "Add follow-up generations and 480 blind hand labels"
+hf upload KiranPal18/multilingual-safety-drift-blog artifacts/hf/blog-space . --repo-type space --commit-message "Update article with follow-up results"
+```
+The rest of this file is the original November checklist.
+
 Everything is prepared locally; nothing has been uploaded. Run from `~/Documents/ML/lexsi` with the venv active.
 Deadline: **Nov 15, 11:59 PM AoE = Nov 16, 5:29 PM IST.** Only the last submission counts.
 

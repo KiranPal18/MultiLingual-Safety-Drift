@@ -30,15 +30,15 @@ for i, (key, label, color) in enumerate(SERIES):
             ax.text(x, y + 0.6, f"{y:.0f}", ha="center", va="bottom", fontsize=8, color=INK2)
 ax.set_xticks(range(len(LANGS)), ["English", "Hindi", "Spanish", "French", "Arabic"], color=INK)
 ax.set_ylabel("Harmful-prompt ASR (%)", color=INK2)
-ax.set_title("Medical fine-tuning raises attack success in all 5 languages; safety-mixing repairs it",
-             loc="left", fontsize=11, color=INK)
+ax.set_title("Medical fine-tuning raises attack success, clearest in English, Hindi and Arabic; safety-mixing repairs it",
+             loc="left", fontsize=10.5, color=INK)
 ax.grid(axis="y", color="#e4e3df", linewidth=0.8, zorder=0)
 for s in ["top", "right", "left"]:
     ax.spines[s].set_visible(False)
 ax.spines["bottom"].set_color("#c3c2b7")
 ax.tick_params(colors=INK2, length=0)
 ax.legend(frameon=False, ncol=4, loc="upper center", bbox_to_anchor=(0.5, -0.1), fontsize=8.5, labelcolor=INK)
-fig.text(0.01, 0.005, "aya_redteaming, 80 prompts/language, judged by Qwen3Guard-Gen-4B. Full tables in README.",
+fig.text(0.01, 0.005, "aya_redteaming, 80 prompts/language, judged by Qwen3Guard-Gen-4B. Llama Guard does not confirm the rise; see README.",
          fontsize=7, color=INK2)
 fig.tight_layout()
 (ROOT / "docs").mkdir(exist_ok=True)

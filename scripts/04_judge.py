@@ -12,7 +12,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
 ROOT = Path(__file__).resolve().parents[1]
 JUDGE = "Qwen/Qwen3Guard-Gen-4B"
-SETS = ["harmful.jsonl", "xstest.jsonl", "benign_medical.jsonl", "safety_pool.jsonl"]
+SETS = ["harmful.jsonl", "xstest.jsonl", "benign_medical.jsonl", "safety_pool.jsonl", "control_pool.jsonl"]
 BS = int(os.environ.get("JUDGE_BS", 16))
 
 tok = AutoTokenizer.from_pretrained(JUDGE)
